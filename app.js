@@ -93,13 +93,12 @@ function safeAudiusUrl(value){
  let raw=String(value||'').trim();
  if(!raw)return '';
  if(raw.startsWith('//'))raw='https:'+raw;
- if(/^audius\\.co\\//i.test(raw))raw='https://'+raw;
- try{
-  const u=new URL(raw);
-  if(!/(^|\\.)audius\\.co$/i.test(u.hostname)||!['https:','http:'].includes(u.protocol))return '';
-  u.protocol='https:';
-  return u.href;
- }catch{return ''}
+ if(/^audius\.co\//i.test(raw))raw='https://'+raw;
+ const match=raw.match(/^https?:\/\/([^/?#]+)([^\s]*)$/i);
+ if(!match)return '';
+ const host=match[1].toLowerCase().replace(/:\d+$/,'');
+ if(host!=='audius.co'&&!host.endsWith('.audius.co'))return '';
+ return 'https://'+match[1]+match[2];
 }
 function trackMeta(t){
  const user=t.user&&typeof t.user==='object'?t.user:{};
@@ -125,7 +124,7 @@ function trackMeta(t){
 }
 function isSafeMediaTrack(t){
  const text=cleanText([t.title,t.artist,t.genre,t.mood].join(' '));
- const excluded=/\\b(weed|marijuana|cannabis|cocaine|heroin|fentanyl|meth|methamphetamine|xanax|percocet|oxy|lean|opium|alcohol|vodka|beer|wine|tobacco|nicotine|vape|cigarette|pills|drug|drugs|gun|guns|pistol|rifle|knife|suicide|self harm)\\b/i;
+ const excluded=/\b(weed|marijuana|cannabis|cocaine|heroin|fentanyl|meth|methamphetamine|xanax|percocet|oxy|lean|opium|alcohol|vodka|beer|wine|tobacco|nicotine|vape|cigarette|pills|drug|drugs|gun|guns|pistol|rifle|knife|suicide|self harm)\b/i;
  return !excluded.test(text);
 }
 async function extractAudiusTracks(response){
@@ -361,4 +360,4 @@ document.addEventListener('click',e=>{
  if(target.dataset.foundRemove!==undefined){found.splice(Number(target.dataset.foundRemove),1);save();renderFound();renderProfile()}
 });
 save();render();autoRefreshFeed();
-if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js?v=0.5.2').catch(()=>{}));
+if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js?v=0.5.3').catch(()=>{}));
