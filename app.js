@@ -11,7 +11,7 @@ const markerDefs=[
 {id:'mylancore',label:'Mylancore',re:/mylancore/i},
 {id:'slowed',label:'Slowed',re:/slowed/i},
 {id:'hoodtrap',label:'Hoodtrap',re:/hoodtrap/i},
-{id:'opium',label:'Opium',re:/opium/i},
+{id:'opium',label:'Мрачный remix-тег',re:/opium/i},
 {id:'jerk',label:'Jerk',re:/\bjerk\b/i},
 {id:'melancore',label:'Melancore',re:/melancore/i},
 {id:'cover',label:'Cover',re:/\bcover\b/i},
@@ -57,7 +57,7 @@ function makeRecommendations(){
  if(m.mylancore)add('mylancore','Mylancore и соседняя сцена','9 упоминаний в названиях. Проверим артистов и ремиксеров, работающих рядом с этим звучанием.','mylancore remix russian underground soundcloud',m.mylancore);
  if(m.hoodtrap)add('hoodtrap','Hoodtrap','В библиотеке есть несколько прямых упоминаний hoodtrap. Ищем похожую сцену, не ограничиваясь теми же аккаунтами.','russian hoodtrap underground rap new artists soundcloud',m.hoodtrap);
  if(m.slowed)add('slowed','Slowed / замедленные версии','Замедленные версии встречаются несколько раз. Проверим атмосферный и меланхоличный андеграунд рядом с ними.','dark atmospheric slowed alternative rap soundcloud',m.slowed);
- if(m.opium)add('opium','Opium-ремиксы','Есть явные opium-маркеры. Ищем смежный звук и самостоятельных артистов.','opium style underground rap remix soundcloud',m.opium);
+ if(m.opium)add('opium','Мрачные и экспериментальные ремиксы','В двух названиях есть характерная стилистическая пометка. Проверим смежное звучание без копирования этого тега.','dark atmospheric experimental rap remixes soundcloud',m.opium);
  if(m.jerk)add('jerk','Jerk','Есть прямое упоминание Jerk. Это пока слабый сигнал, поэтому направление экспериментальное.','jerk rap underground soundcloud new artists',m.jerk);
  if(m.melancore)add('melancore','Melancore','Встречается прямое упоминание melancore. Проверим родственные меланхоличные интернет-ремиксы.','melancore russian soundcloud underground remix',m.melancore);
  if(m.remix)add('remix','Ремиксы, flips и mashup','В лайках много remix-пометок. Ищем небольших продюсеров и альтернативные версии знакомых треков.','russian underground remix flip mashup soundcloud producers',m.remix);
