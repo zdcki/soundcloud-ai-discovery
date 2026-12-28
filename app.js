@@ -88,6 +88,7 @@ const SAFE_FEATURES=[
  {id:'cloud',label:'cloud rap',re:/cloud\s?rap/i}
 ];
 function cleanText(s){return String(s||'').toLowerCase().normalize('NFKC').replace(/[^\p{L}\p{N}]+/gu,' ').trim()}
+function safeAudiusUrl(value){try{const u=new URL(String(value||''));return u.protocol==='https:'&&/(^|\\.)audius\\.co$/i.test(u.hostname)?u.href:''}catch{return ''}}
 function trackMeta(t){
  const user=t.user||{};
  const tags=Array.isArray(t.tags)?t.tags:(typeof t.tags==='string'?t.tags.split(','):[]);
@@ -96,7 +97,7 @@ function trackMeta(t){
   title:String(t.title||'Без названия'),
   artist:String(user.name||user.handle||'Неизвестный артист'),
   handle:String(user.handle||''),
-  url:String(t.permalink||''),
+  url:safeAudiusUrl(t.permalink),
   artwork:String(t.artwork?.['480x480']||t.artwork?._480x480||t.artwork?.['150x150']||t.artwork?._150x150||''),
   genre:String(t.genre||''),
   mood:String(t.mood||''),
@@ -317,7 +318,7 @@ document.addEventListener('click',e=>{
     if(!found.some(x=>x.url===item.url))found.unshift({title:item.title,artist:item.artist,url:item.url,rating:value==='like'?'like':'maybe'});
    }
    save();renderRecommendations();renderFound();renderProfile();
-   if(value==='like'||value==='dislike')refreshFeed(true);
+   if(value==='like'||value==='okay'||value==='dislike')refreshFeed(true);
   }
  }
  if(target.dataset.playRec!==undefined){
