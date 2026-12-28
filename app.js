@@ -76,7 +76,7 @@ function makeRecommendations(){
 }
 
 
-const AUDIUS_BASES=['https://api.audius.co/v1','https://discoveryprovider.audius.co/v1'];
+const AUDIUS_BASES=['https://discoveryprovider.audius.co/v1','https://api.audius.co/v1'];
 const FEED_TTL=6*60*60*1000;
 const SAFE_FEATURES=[
  {id:'mylancore',label:'mylancore',re:/mylancore/i},
@@ -89,50 +89,73 @@ const SAFE_FEATURES=[
  {id:'cloud',label:'cloud rap',re:/cloud\s?rap/i}
 ];
 function cleanText(s){return String(s||'').toLowerCase().normalize('NFKC').replace(/[^\p{L}\p{N}]+/gu,' ').trim()}
-function safeAudiusUrl(value){try{const u=new URL(String(value||''));return u.protocol==='https:'&&/(^|\.)audius\.co$/i.test(u.hostname)?u.href:''}catch{return ''}}
+function safeAudiusUrl(value){
+ let raw=String(value||'').trim();
+ if(!raw)return '';
+ if(raw.startsWith('//'))raw='https:'+raw;
+ if(/^audius\\.co\\//i.test(raw))raw='https://'+raw;
+ try{
+  const u=new URL(raw);
+  if(!/(^|\\.)audius\\.co$/i.test(u.hostname)||!['https:','http:'].includes(u.protocol))return '';
+  u.protocol='https:';
+  return u.href;
+ }catch{return ''}
+}
 function trackMeta(t){
- const user=t.user||{};
- const tags=Array.isArray(t.tags)?t.tags:(typeof t.tags==='string'?t.tags.split(','):[]);
+ const user=t.user&&typeof t.user==='object'?t.user:{};
+ const rawTags=Array.isArray(t.tags)?t.tags:(typeof t.tags==='string'?t.tags.split(','):[]);
  return {
-  id:String(t.id||''),
-  title:String(t.title||'Без названия'),
-  artist:String(user.name||user.handle||'Неизвестный артист'),
+  id:String(t.id||t.track_id||''),
+  title:String(t.title||t.name||'').trim(),
+  artist:String(user.name||user.handle||t.artist||'Неизвестный артист'),
   handle:String(user.handle||''),
-  url:safeAudiusUrl(t.permalink),
+  url:safeAudiusUrl(t.permalink||t.permalink_url||t.url),
   artwork:String(t.artwork?.['480x480']||t.artwork?._480x480||t.artwork?.['150x150']||t.artwork?._150x150||''),
   genre:String(t.genre||''),
   mood:String(t.mood||''),
-  tags:tags.map(x=>String(x).trim()).filter(Boolean),
+  tags:rawTags.map(x=>String(x).trim()).filter(Boolean),
   description:String(t.description||''),
   releaseDate:String(t.releaseDate||t.release_date||''),
   duration:Number(t.duration||0),
   plays:Number(t.playCount||t.play_count||0),
   favorites:Number(t.favoriteCount||t.favorite_count||0),
   reposts:Number(t.repostCount||t.repost_count||0),
-  bucket:'core',
-  score:0,
-  reason:''
+  bucket:'core',score:0,reason:''
  };
 }
 function isSafeMediaTrack(t){
- const text=cleanText([t.title,t.artist,t.genre,t.mood,t.description,...t.tags].join(' '));
- const excluded=/\b(weed|marijuana|cannabis|cocaine|heroin|fentanyl|meth|methamphetamine|xanax|percocet|oxy|lean|opium|alcohol|vodka|beer|wine|tobacco|nicotine|vape|cigarette|pills|drug|drugs|gun|guns|pistol|rifle|knife|suicide|self harm)\b/i;
+ const text=cleanText([t.title,t.artist,t.genre,t.mood].join(' '));
+ const excluded=/\\b(weed|marijuana|cannabis|cocaine|heroin|fentanyl|meth|methamphetamine|xanax|percocet|oxy|lean|opium|alcohol|vodka|beer|wine|tobacco|nicotine|vape|cigarette|pills|drug|drugs|gun|guns|pistol|rifle|knife|suicide|self harm)\\b/i;
  return !excluded.test(text);
+}
+async function extractAudiusTracks(response){
+ const payload=await response.json();
+ const options=[payload?.data,payload?.data?.data,payload?.data?.tracks,payload?.data?.items,payload?.tracks,payload?.results];
+ for(const value of options)if(Array.isArray(value))return value;
+ return [];
 }
 async function audiusGet(path){
  let lastError=null;
  for(const base of AUDIUS_BASES){
   try{
    const response=await fetch(base+path,{method:'GET',headers:{Accept:'application/json'},cache:'no-store'});
-   if(!response.ok)throw new Error('Audius API: HTTP '+response.status);
-   const payload=await response.json();
-   const data=Array.isArray(payload.data)?payload.data:(Array.isArray(payload.data?.data)?payload.data.data:(payload.data?[payload.data]:[]));
-   if(!Array.isArray(data))throw new Error('Неожиданный формат каталога');
-   return data;
+   if(!response.ok)throw new Error('HTTP '+response.status+' от '+new URL(base).hostname);
+   const data=await extractAudiusTracks(response);
+   if(data.length)return data;
+   lastError=new Error('Пустой ответ от '+new URL(base).hostname);
   }catch(error){lastError=error}
  }
- throw lastError||new Error('Каталог Audius пока недоступен');
+ throw lastError||new Error('Музыкальный каталог пока недоступен');
 }
+async function audiusSearchTracks(query,offset){
+ const params=new URLSearchParams({query,limit:'35',sort_method:'relevant',offset:String(offset)});
+ try{return await audiusGet('/tracks/search?'+params.toString())}
+ catch{
+  const fallback=new URLSearchParams({query,kind:'tracks',limit:'35',sort_method:'relevant',offset:String(offset)});
+  return await audiusGet('/search/full?'+fallback.toString());
+ }
+}
+
 function getDiscoveryQueries(){
  const counts=wordCount();
  const queries=[];
@@ -194,12 +217,11 @@ async function refreshFeed(force=false){
  const queries=getDiscoveryQueries();
  const pageOffset=(feedPage%5)*20;feedPage=(feedPage+1)%5;
  const tasks=queries.map(async q=>{
-  const params=new URLSearchParams({query:q.query,limit:'35',sort_method:'recent',offset:String(pageOffset)});
-  const data=await audiusGet('/tracks/search?'+params.toString());
+  const data=await audiusSearchTracks(q.query,pageOffset);
   return data.map(t=>({raw:t,query:q}));
  });
- tasks.push(audiusGet('/tracks/trending/underground?limit=60&offset='+pageOffset).then(data=>data.map(t=>({raw:t,query:{bucket:'adjacent',label:'Underground trending'}}))));
- tasks.push(audiusGet('/tracks/latest?limit=40&offset='+pageOffset).then(data=>data.map(t=>({raw:t,query:{bucket:'try',label:'Свежие релизы'}}))));
+ tasks.push(audiusGet('/tracks/trending/underground?limit=80&offset='+pageOffset).then(data=>data.map(t=>({raw:t,query:{bucket:'adjacent',label:'Underground trending'}}))));
+ tasks.push(audiusGet('/tracks/trending?limit=60&time=week&offset='+pageOffset).then(data=>data.map(t=>({raw:t,query:{bucket:'try',label:'Свежие популярные релизы'}}))));
  try{
   const results=await Promise.allSettled(tasks);
   const items=results.filter(r=>r.status==='fulfilled').flatMap(r=>r.value);
@@ -207,13 +229,18 @@ async function refreshFeed(force=false){
   const weights=profileFeedbackWeights();
   const oldSeen=new Set(feed.map(t=>t.id));
   const owned=new Set(tracks.map(t=>cleanText(t.title)).filter(Boolean));
+  const stats={received:items.length,noId:0,noTitle:0,noUrl:0,unsafe:0,owned:0,feedback:0};
   const dedup=new Map();
   items.forEach(item=>{
-   const t=trackMeta(item.raw);if(!t.id||!t.title||!t.url||!isSafeMediaTrack(t))return;
+   const t=trackMeta(item.raw);
+   if(!t.id){stats.noId++;return}
+   if(!t.title){stats.noTitle++;return}
+   if(!t.url){stats.noUrl++;return}
+   if(!isSafeMediaTrack(t)){stats.unsafe++;return}
    const titleKey=cleanText(t.title),artistKey=cleanText(t.artist);
-   if(owned.has(titleKey)||found.some(x=>cleanText(x.title)===titleKey))return;
-   if(tracks.some(x=>cleanText(x.title)===titleKey&&artistKey&&cleanText(x.uploader)===artistKey))return;
-   if(Object.values(feedback).some(f=>f.trackId===t.id&&['dislike','heard'].includes(f.value)))return;
+   if(owned.has(titleKey)||found.some(x=>cleanText(x.title)===titleKey)){stats.owned++;return}
+   if(tracks.some(x=>cleanText(x.title)===titleKey&&artistKey&&cleanText(x.uploader)===artistKey)){stats.owned++;return}
+   if(Object.values(feedback).some(f=>f.trackId===t.id&&['dislike','heard'].includes(f.value))){stats.feedback++;return}
    const q=item.query;
    t.score=scoreDynamicTrack(t,q,weights);
    t.bucket=q.bucket;
@@ -230,7 +257,9 @@ async function refreshFeed(force=false){
    countsByArtist[key]=(countsByArtist[key]||0)+1;
    diverse.push(t);
   }
-  if(!diverse.length)throw new Error('Новых совпадений пока не нашлось. Нажми обновить позже.');
+  if(!diverse.length){
+   throw new Error('Каталог вернул '+stats.received+' треков, но все отсеялись: без ID '+stats.noId+', без названия '+stats.noTitle+', без ссылки '+stats.noUrl+', фильтр безопасности '+stats.unsafe+', уже есть в библиотеке/находках '+stats.owned+', уже оценены '+stats.feedback+'.');
+  }
   feed=diverse.slice(0,80);
   feedUpdated=Date.now();visibleFeedCount=12;save();
   $('feedStatus').textContent='Обновлено '+new Date(feedUpdated).toLocaleString('ru-RU',{dateStyle:'short',timeStyle:'short'})+' · найдено '+feed.length+' кандидатов';
@@ -332,4 +361,4 @@ document.addEventListener('click',e=>{
  if(target.dataset.foundRemove!==undefined){found.splice(Number(target.dataset.foundRemove),1);save();renderFound();renderProfile()}
 });
 save();render();autoRefreshFeed();
-if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js?v=0.5.1').catch(()=>{}));
+if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js?v=0.5.2').catch(()=>{}));
