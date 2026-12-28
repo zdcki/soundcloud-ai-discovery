@@ -324,12 +324,7 @@ document.addEventListener('click',e=>{
    if(value==='like'||value==='okay'||value==='dislike')refreshFeed(true);
   }
  }
- if(target.dataset.recVote!==undefined){
-  const id=target.dataset.recVote,value=target.dataset.value,rec=REC_TRACKS.find(r=>r.id===id);
-  recVotes[id]=value;
-  if(value==='like'&&rec&&!found.some(t=>t.url===rec.url))found.unshift({title:rec.title,artist:rec.artist,url:rec.url,rating:'like'});
-  save();renderRecommendations();renderFound();renderProfile();
- }
+
  if(target.dataset.remove!==undefined){tracks.splice(Number(target.dataset.remove),1);save();render()}
  if(target.dataset.saveCredit!==undefined){const i=Number(target.dataset.saveCredit),input=document.querySelector('.credit-input[data-index="'+i+'"]');if(input&&tracks[i]){tracks[i].credit=input.value.trim();save();render()}}
  if(target.dataset.vote){const id=target.dataset.vote,val=target.dataset.value;votes[id]=votes[id]===val?'':val;save();renderQueries()}
