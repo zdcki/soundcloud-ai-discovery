@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#101014"><meta name="description" content="Личный музыкальный радар для поиска новой музыки на SoundCloud">
+<link rel="manifest" href="./manifest.webmanifest"><link rel="icon" href="./icons/icon.svg" type="image/svg+xml"><link rel="stylesheet" href="./styles.css">
+<title>Sound Radar</title>
+</head>
+<body>
+<header class="top"><div class="brand"><span class="orb">◉</span><div><b>SOUND RADAR</b><small>ТВОЙ МУЗЫКАЛЬНЫЙ РАДАР</small></div></div><span class="local">LOCAL MODE</span></header>
+<main>
+<section class="hero"><p class="eyebrow">DISCOVERY SYSTEM / 001</p><h1>Хватит слушать<br><em>одно и то же.</em></h1><p class="sub">Собери музыкальный профиль из своих лайков и получай направления для поиска новых треков.</p></section>
+<section class="panel">
+<div class="section-head"><div><span class="num">01</span><h2>Твоя библиотека</h2></div><span id="trackCount" class="count">0 ТРЕКОВ</span></div>
+<p class="muted">Импортируй CSV или JSON с треками. Данные обрабатываются прямо в браузере и никуда не отправляются.</p>
+<div class="actions"><label class="filebtn">Импортировать файл<input id="fileInput" type="file" accept=".csv,.json,application/json,text/csv"></label><button id="demoBtn" class="secondary">Загрузить пример</button></div>
+<div class="manual"><input id="trackTitle" placeholder="Название трека"><input id="trackArtist" placeholder="Исполнитель"><button id="addTrack">Добавить</button></div>
+<div id="trackList" class="track-list"><div class="empty">Пока пусто. Добавь треки вручную или импортируй файл.</div></div>
+</section>
+<section class="panel">
+<div class="section-head"><div><span class="num">02</span><h2>Музыкальный профиль</h2></div><button id="analyzeBtn" class="textbtn">Обновить анализ ↗</button></div>
+<div id="profile" class="profile"><p class="muted">Добавь хотя бы несколько треков, чтобы увидеть повторяющиеся имена и слова в названиях.</p></div>
+</section>
+<section class="panel">
+<div class="section-head"><div><span class="num">03</span><h2>Куда копать дальше</h2></div></div>
+<p class="muted">Запросы строятся по твоей библиотеке. Открывай их в SoundCloud и сохраняй интересные находки ниже.</p>
+<div id="queries" class="query-list"><div class="empty">Здесь появятся поисковые направления.</div></div>
+</section>
+<section class="panel">
+<div class="section-head"><div><span class="num">04</span><h2>Найденные треки</h2></div></div>
+<div class="manual"><input id="foundTitle" placeholder="Название найденного трека"><input id="foundArtist" placeholder="Исполнитель"><button id="addFound">Сохранить</button></div>
+<div id="foundList" class="track-list"><div class="empty">Добавляй сюда находки, чтобы не потерять их.</div></div>
+</section>
+</main>
+<footer> SOUND RADAR · PRIVATE MUSIC DISCOVERY · V0.1 </footer>
+<script src="./app.js"></script>
+</body></html>
