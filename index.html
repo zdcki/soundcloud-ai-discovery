@@ -13,7 +13,7 @@
 <body>
 <header class="top">
   <a class="brand" href="./"><span class="orb">◉</span><span><b>SOUND RADAR</b><small>PERSONAL DISCOVERY</small></span></a>
-  <span class="version">BETA 0.3</span>
+  <span class="version">BETA 0.4</span>
 </header>
 <main>
 <section class="hero">
@@ -45,17 +45,23 @@
   <p id="profileNote" class="note"></p>
 </section>
 <section class="panel">
-  <div class="section-head"><div><span class="num">03</span><h2>Поисковые маршруты</h2></div><div class="mode-switch"><button id="balancedMode" class="mode active">Ближе к вкусу</button><button id="exploreMode" class="mode">В сторону нового</button></div></div>
+  <div class="section-head"><div><span class="num">03</span><h2>Готовые рекомендации</h2></div><span id="recommendationCount" class="count">0 ТРЕКОВ</span></div>
+  <p class="muted">Здесь уже конкретные композиции, а не поисковые запросы. Можно включить плеер прямо в приложении, открыть трек в SoundCloud и отметить, попал ли он во вкус.</p>
+  <div id="recommendationList" class="recommendation-list"><div class="empty">Сначала импортируй лайки.</div></div>
+  <p class="note">Первая ручная подборка собрана по совпадающим музыкальным меткам и связанным страницам SoundCloud. Оценки «Зашло», «Не моё» и «Уже знаю» сохраняются на устройстве.</p>
+</section>
+<section class="panel">
+  <div class="section-head"><div><span class="num">04</span><h2>Дополнительные поисковые направления</h2></div><div class="mode-switch"><button id="balancedMode" class="mode active">Ближе к вкусу</button><button id="exploreMode" class="mode">В сторону нового</button></div></div>
   <p class="muted">Я не буду объявлять загрузчика исполнителем. Маршруты строятся по повторяющимся маркерам твоих лайков. Выбирай знакомое звучание или уходи в сторону нового. Отмечай, что попадает во вкус.</p>
   <div id="queryList" class="query-list"><div class="empty">Импортируй библиотеку, чтобы получить направления.</div></div>
 </section>
 <section class="panel">
-  <div class="section-head"><div><span class="num">04</span><h2>От чего отталкиваемся</h2></div><span id="seedCount" class="count">0 ТРЕКОВ</span></div>
+  <div class="section-head"><div><span class="num">05</span><h2>От чего отталкиваемся</h2></div><span id="seedCount" class="count">0 ТРЕКОВ</span></div>
   <p class="muted">Несколько твоих лайков со ссылками. Открывай сам трек или ищи по его названию похожие композиции. Ник загрузчика не используется как имя исполнителя.</p>
   <div id="seedTracks" class="seed-list"><div class="empty">Сначала импортируй лайки.</div></div>
 </section>
 <section class="panel">
-  <div class="section-head"><div><span class="num">05</span><h2>Все лайки</h2></div><span id="shownCount" class="count">0 ПОКАЗАНО</span></div>
+  <div class="section-head"><div><span class="num">06</span><h2>Все лайки</h2></div><span id="shownCount" class="count">0 ПОКАЗАНО</span></div>
   <input id="trackFilter" class="filter" type="search" placeholder="Поиск по названию или аккаунту загрузчика">
   <div id="trackList" class="track-list"><div class="empty">Пока пусто.</div></div>
   <div class="manual-add">
@@ -68,7 +74,7 @@
   </div>
 </section>
 <section class="panel">
-  <div class="section-head"><div><span class="num">06</span><h2>Найденные треки</h2></div></div>
+  <div class="section-head"><div><span class="num">07</span><h2>Найденные треки</h2></div></div>
   <p class="muted">Сохраняй сюда находки из поиска и отмечай, зашли они или нет.</p>
   <div class="manual">
     <input id="foundTitle" placeholder="Название трека">
@@ -79,7 +85,7 @@
   <div id="foundList" class="track-list"><div class="empty">Пока нет сохранённых находок.</div></div>
 </section>
 </main>
-<footer>SOUND RADAR · LOCAL DATA · V0.3</footer>
+<footer>SOUND RADAR · LOCAL DATA · V0.4</footer>
 <script src="./app.js"></script>
 </body>
 </html>
