@@ -13,13 +13,13 @@
 <body>
 <header class="top">
   <a class="brand" href="./"><span class="orb">◉</span><span><b>SOUND RADAR</b><small>PERSONAL DISCOVERY</small></span></a>
-  <span class="version">BETA 0.4</span>
+  <span class="version">BETA 0.5</span>
 </header>
 <main>
 <section class="hero">
   <p class="eyebrow">DISCOVERY SYSTEM / 003</p>
   <h1>Не похожее.<br><em>А твоё.</em></h1>
-  <p class="sub">Разбираем не только имена в лайках, но и повторяющиеся музыкальные маркеры. Никаких выдуманных «похожих артистов» по имени загрузчика.</p>
+  <p class="sub">Лента новых треков, которая подстраивается под твою музыку и оценки. Никаких вечных одинаковых поисковых запросов.</p>
 </section>
 <section class="panel">
   <div class="section-head"><div><span class="num">01</span><h2>Твоя библиотека</h2></div><span id="trackCount" class="count">0 ТРЕКОВ</span></div>
@@ -45,10 +45,13 @@
   <p id="profileNote" class="note"></p>
 </section>
 <section class="panel">
-  <div class="section-head"><div><span class="num">03</span><h2>Готовые рекомендации</h2></div><span id="recommendationCount" class="count">0 ТРЕКОВ</span></div>
-  <p class="muted">Здесь уже конкретные композиции, а не поисковые запросы. Можно включить плеер прямо в приложении, открыть трек в SoundCloud и отметить, попал ли он во вкус.</p>
-  <div id="recommendationList" class="recommendation-list"><div class="empty">Сначала импортируй лайки.</div></div>
-  <p class="note">Первая ручная подборка собрана по совпадающим музыкальным меткам и связанным страницам SoundCloud. Оценки «Зашло», «Не моё» и «Уже знаю» сохраняются на устройстве.</p>
+  <div class="section-head"><div><span class="num">03</span><h2>Твоя музыкальная лента</h2></div><span id="recommendationCount" class="count">0 ТРЕКОВ</span></div>
+  <p class="muted">Новые треки из открытого музыкального каталога. Лента собирается по сигналам из твоих лайков и меняется после твоих оценок.</p>
+  <div class="feed-toolbar"><button id="refreshFeed">Обновить ленту ↻</button><span id="feedStatus" class="status" aria-live="polite">Жду первый подбор.</span></div>
+  <div id="recommendationList" class="recommendation-list"><div class="empty">Импортируй лайки, чтобы собрать первую подборку.</div></div>
+  <button id="showMoreFeed" class="show-more" hidden>Показать ещё</button>
+  <p class="note">«Зашло» усиливает похожие признаки. «Норм» даёт слабый положительный сигнал. «Не моё» уменьшает вес похожих направлений. «Уже слышал» просто убирает трек. «На потом» сохраняет находку.</p>
+  <p class="note">Источник рекомендаций — Audius. Кнопка SoundCloud ищет эту композицию на SoundCloud, если там есть загрузка.</p>
 </section>
 <section class="panel">
   <div class="section-head"><div><span class="num">04</span><h2>Дополнительные поисковые направления</h2></div><div class="mode-switch"><button id="balancedMode" class="mode active">Ближе к вкусу</button><button id="exploreMode" class="mode">В сторону нового</button></div></div>
@@ -85,7 +88,7 @@
   <div id="foundList" class="track-list"><div class="empty">Пока нет сохранённых находок.</div></div>
 </section>
 </main>
-<footer>SOUND RADAR · LOCAL DATA · V0.4</footer>
+<footer>SOUND RADAR · PERSONAL FEED · V0.5</footer>
 <script src="./app.js"></script>
 </body>
 </html>
