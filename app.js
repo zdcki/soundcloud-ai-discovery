@@ -1,5 +1,5 @@
 const $=id=>document.getElementById(id);
-const TRACK_KEY='radar-tracks',FOUND_KEY='radar-found',VOTE_KEY='radar-query-votes',MODE_KEY='radar-mode';
+const TRACK_KEY='radar-tracks',FOUND_KEY='radar-found',VOTE_KEY='radar-query-votes',MODE_KEY='radar-mode',REC_VOTE_KEY='radar-rec-votes';
 const esc=value=>String(value??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
 function readStore(key,fallback){try{const v=JSON.parse(localStorage.getItem(key)||'null');return v??fallback}catch{return fallback}}
 function migrateTrack(t){return{title:String(t.title||t.track_title||t.name||''),uploader:String(t.uploader||t.artist||t.username||t.user?.username||''),credit:String(t.credit||t.credited_artist||''),url:String(t.url||t.permalink_url||''),trackId:String(t.trackId||t.track_id||''),rating:t.rating||''}}
@@ -7,6 +7,8 @@ let tracks=readStore(TRACK_KEY,[]).map(migrateTrack).filter(t=>t.title||t.upload
 let found=readStore(FOUND_KEY,[]);
 let votes=readStore(VOTE_KEY,{});
 let mode=readStore(MODE_KEY,'balanced');
+let recVotes=readStore(REC_VOTE_KEY,{});
+const REC_TRACKS=[{"id":"tw1zen-castle","title":"castle (mylancore)","artist":"Tw1zen!","url":"https://soundcloud.com/prodbytw1zen/castle-mylancore","tag":"Mylancore · близко к вкусу","published":"8 декабря 2026","reason":"Свежий трек с явной пометкой mylancore. Это самый прямой тест на совпадение с этим направлением в твоих лайках."},{"id":"tw1zen-vklube","title":"вклубе (mylancore)","artist":"Tw1zen!","url":"https://soundcloud.com/prodbytw1zen/vklube-mylancore","tag":"Mylancore · близко к вкусу","published":"7 сентября 2026","reason":"Ещё один трек из той же небольшой mylancore-ветки. Добавил отдельно, чтобы сравнить, нравится ли тебе сам звук, а не только один удачный трек."},{"id":"prodwhite-worry","title":"worry mylancore / hoodtrap","artist":"prodwhite","url":"https://soundcloud.com/prodwhite/worry-mylancore-hoodtrap","tag":"Mylancore + hoodtrap","published":"8 мая 2026","reason":"Смешивает два маркера, которые близки к твоим лайкам: mylancore и hoodtrap. SoundCloud относит релиз к Hip-hop & Rap."},{"id":"white-skin","title":"skin hoodtrap / mylancore / dephcore","artist":"white (@prodwhite_)","url":"https://soundcloud.com/prodwhite/skin-hoodtrap-mylancore-dephcore-prodwhite","tag":"Hoodtrap · mylancore · dephcore","published":"21 августа 2025","reason":"Более плотный вариант на стыке hoodtrap, mylancore и dephcore. Это уже соседняя ветка, а не копия знакомого трека."},{"id":"onda-xs","title":"XS [prod. cry 4 me]","artist":"ONDA ANDAR","url":"https://soundcloud.com/onda_andar/xs-prod-cry-4-me-4","tag":"Смежная сцена","published":"12 февраля 2026","reason":"ONDA ANDAR регулярно всплывает в похожих музыкальных станциях рядом с артистами из твоей библиотеки. Взял менее очевидный трек из каталога."},{"id":"onda-type-london","title":"type london [prod. UCV]","artist":"ONDA ANDAR","url":"https://soundcloud.com/onda_andar/type-london","tag":"Смежная сцена","published":"2 октября 2025","reason":"Ещё один переход от твоей текущей сцены к ONDA ANDAR. Это более известная точка входа, чтобы проверить, подходит ли тебе артист вообще."},{"id":"onda-red-weather","title":"red weather [prod. onda andar]","artist":"ONDA ANDAR","url":"https://soundcloud.com/onda_andar/red-weather-prod-onda-andar","tag":"Смежная сцена","published":"16 октября 2025","reason":"Трек того же артиста, который появляется в связанных рекомендациях SoundCloud. Добавлен как альтернативная точка входа."},{"id":"onda-cachalot","title":"cachalot #2016","artist":"ONDA ANDAR","url":"https://soundcloud.com/onda_andar/cachalot","tag":"Смежная сцена","published":"10 апреля 2025","reason":"Ещё один трек из каталога ONDA ANDAR. Нужен не ради статистики, а чтобы проверить, цепляет ли тебя этот соседний звук."}];
 const markerDefs=[
 {id:'remix',label:'Ремиксы / flip',re:/\bremix\b|\bflip\b/i},
 {id:'mylancore',label:'Mylancore',re:/mylancore/i},
@@ -35,7 +37,7 @@ function uniqueTracks(list){
  list.forEach(t=>{const key=t.trackId?'id:'+t.trackId:t.url?'url:'+t.url.split('?')[0]:'text:'+t.title.toLowerCase()+'|'+t.uploader.toLowerCase();if(!seen.has(key)){seen.add(key);out.push(t)}});
  return{tracks:out,duplicates:list.length-out.length};
 }
-function save(){localStorage.setItem(TRACK_KEY,JSON.stringify(tracks));localStorage.setItem(FOUND_KEY,JSON.stringify(found));localStorage.setItem(VOTE_KEY,JSON.stringify(votes));localStorage.setItem(MODE_KEY,JSON.stringify(mode))}
+function save(){localStorage.setItem(TRACK_KEY,JSON.stringify(tracks));localStorage.setItem(FOUND_KEY,JSON.stringify(found));localStorage.setItem(VOTE_KEY,JSON.stringify(votes));localStorage.setItem(MODE_KEY,JSON.stringify(mode));localStorage.setItem(REC_VOTE_KEY,JSON.stringify(recVotes))}
 function wordCount(){const counts={};markerDefs.forEach(m=>counts[m.id]=tracks.filter(t=>m.re.test(t.title)).length);return counts}
 function uploaderCounts(){const c={};tracks.forEach(t=>{const u=t.uploader.trim();if(u&&u!=='.'&&u!=='†')c[u]=(c[u]||0)+1});return Object.entries(c).sort((a,b)=>b[1]-a[1])}
 function renderProfile(){
@@ -67,6 +69,19 @@ function makeRecommendations(){
  const score=q=>(q.evidence*(mode==='balanced'?3:1))+q.novelty*(mode==='balanced'?1:4)+(votes[q.id]==='like'?30:0)-(votes[q.id]==='skip'?100:0);
  return list.filter(q=>mode==='explore'||votes[q.id]!=='skip').sort((a,b)=>score(b)-score(a));
 }
+
+function renderRecommendations(){
+ if(!tracks.length){$('recommendationCount').textContent='НУЖЕН ИМПОРТ';$('recommendationList').innerHTML='<div class="empty">Импортируй свои лайки, чтобы открыть персональную подборку.</div>';return}
+ const clean=s=>String(s||'').toLowerCase().replace(/\\s+/g,' ').trim();
+ const list=REC_TRACKS.filter(r=>{
+  if(recVotes[r.id])return false;
+  const title=clean(r.title);
+  return !tracks.some(t=>clean(t.title)===title);
+ });
+ $('recommendationCount').textContent=list.length+' ТРЕКОВ';
+ $('recommendationList').innerHTML=list.length?list.map(r=>'<article class="rec-card"><div class="rec-tag">'+esc(r.tag)+'</div><div class="rec-title">'+esc(r.title)+'</div><div class="rec-artist">'+esc(r.artist)+' · '+esc(r.published)+'</div><p class="rec-reason">'+esc(r.reason)+'</p><div class="rec-actions"><button data-play-rec="'+esc(r.id)+'">Слушать здесь</button><a target="_blank" rel="noopener" href="'+esc(r.url)+'">Открыть в SoundCloud ↗</a><button class="rec-secondary" data-rec-vote="'+esc(r.id)+'" data-value="like">Зашло</button><button class="rec-secondary" data-rec-vote="'+esc(r.id)+'" data-value="skip">Не моё</button><button class="rec-secondary" data-rec-vote="'+esc(r.id)+'" data-value="known">Уже знаю</button></div><div class="rec-player" data-rec-player="'+esc(r.id)+'"></div></article>').join(''):'<div class="empty">Ты уже оценил всю первую подборку. Оценки сохранены на этом устройстве.</div>';
+}
+
 function renderQueries(){
  if(!tracks.length){$('queryList').innerHTML='<div class="empty">Сначала импортируй библиотеку.</div>';return}
  const list=makeRecommendations();
@@ -92,7 +107,7 @@ function renderFound(){
  $('foundCount').textContent=found.length;
  $('foundList').innerHTML=found.length?found.map((t,i)=>'<div class="track"><div class="track-main"><div class="track-title">'+esc(t.title)+'</div><div class="track-meta">'+esc(t.artist||'Артист не указан')+(t.rating==='like'?' · понравился':t.rating==='skip'?' · не зашёл':'')+'</div>'+(t.url?'<div class="track-links"><a target="_blank" rel="noopener" href="'+esc(t.url)+'">Открыть в SoundCloud ↗</a></div>':'')+'</div><div class="track-tools"><div class="found-rating"><button data-found-vote="'+i+'" data-value="like" class="'+(t.rating==='like'?'selected':'')+'">♥</button><button data-found-vote="'+i+'" data-value="skip" class="'+(t.rating==='skip'?'selected':'')+'">×</button></div><button data-found-remove="'+i+'">Убрать</button></div></div>').join(''):'<div class="empty">Пока нет сохранённых находок.</div>';
 }
-function render(){renderProfile();renderQueries();renderSeeds();renderTracks();renderFound()}
+function render(){renderProfile();renderRecommendations();renderQueries();renderSeeds();renderTracks();renderFound()}
 $('fileInput').addEventListener('change',async e=>{
  const file=e.target.files[0];if(!file)return;
  try{const raw=await file.text();let data;if(file.name.toLowerCase().endsWith('.csv'))data=parseCSV(raw);else data=JSON.parse(raw);
@@ -115,6 +130,24 @@ $('addFound').onclick=()=>{
 };
 document.addEventListener('click',e=>{
  const target=e.target;
+ if(target.dataset.playRec!==undefined){
+  const rec=REC_TRACKS.find(r=>r.id===target.dataset.playRec);
+  const holder=document.querySelector('[data-rec-player="'+target.dataset.playRec+'"]');
+  if(rec&&holder){
+   if(holder.dataset.loaded==='1'){holder.innerHTML='';holder.dataset.loaded='';target.textContent='Слушать здесь'}
+   else{
+    const src='https://w.soundcloud.com/player/?url='+encodeURIComponent(rec.url)+'&auto_play=false&hide_related=true&show_comments=false&visual=true';
+    holder.innerHTML='<iframe loading="lazy" title="Плеер SoundCloud: '+esc(rec.title)+'" src="'+src+'" allow="autoplay" scrolling="no" frameborder="0"></iframe>';
+    holder.dataset.loaded='1';target.textContent='Свернуть плеер';
+   }
+  }
+ }
+ if(target.dataset.recVote!==undefined){
+  const id=target.dataset.recVote,value=target.dataset.value,rec=REC_TRACKS.find(r=>r.id===id);
+  recVotes[id]=value;
+  if(value==='like'&&rec&&!found.some(t=>t.url===rec.url))found.unshift({title:rec.title,artist:rec.artist,url:rec.url,rating:'like'});
+  save();renderRecommendations();renderFound();renderProfile();
+ }
  if(target.dataset.remove!==undefined){tracks.splice(Number(target.dataset.remove),1);save();render()}
  if(target.dataset.saveCredit!==undefined){const i=Number(target.dataset.saveCredit),input=document.querySelector('.credit-input[data-index="'+i+'"]');if(input&&tracks[i]){tracks[i].credit=input.value.trim();save();render()}}
  if(target.dataset.vote){const id=target.dataset.vote,val=target.dataset.value;votes[id]=votes[id]===val?'':val;save();renderQueries()}
