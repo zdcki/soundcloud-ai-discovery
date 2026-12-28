@@ -88,7 +88,7 @@ const SAFE_FEATURES=[
  {id:'cloud',label:'cloud rap',re:/cloud\s?rap/i}
 ];
 function cleanText(s){return String(s||'').toLowerCase().normalize('NFKC').replace(/[^\p{L}\p{N}]+/gu,' ').trim()}
-function safeAudiusUrl(value){try{const u=new URL(String(value||''));return u.protocol==='https:'&&/(^|\\.)audius\\.co$/i.test(u.hostname)?u.href:''}catch{return ''}}
+function safeAudiusUrl(value){try{const u=new URL(String(value||''));return u.protocol==='https:'&&/(^|\.)audius\.co$/i.test(u.hostname)?u.href:''}catch{return ''}}
 function trackMeta(t){
  const user=t.user||{};
  const tags=Array.isArray(t.tags)?t.tags:(typeof t.tags==='string'?t.tags.split(','):[]);
@@ -102,6 +102,7 @@ function trackMeta(t){
   genre:String(t.genre||''),
   mood:String(t.mood||''),
   tags:tags.map(x=>String(x).trim()).filter(Boolean),
+  description:String(t.description||''),
   releaseDate:String(t.releaseDate||t.release_date||''),
   duration:Number(t.duration||0),
   plays:Number(t.playCount||t.play_count||0),
@@ -208,7 +209,7 @@ async function refreshFeed(force=false){
   items.forEach(item=>{
    const t=trackMeta(item.raw);if(!t.id||!t.title||!t.url||!isSafeMediaTrack(t))return;
    const titleKey=cleanText(t.title),artistKey=cleanText(t.artist);
-   if(owned.has(titleKey))return;
+   if(owned.has(titleKey)||found.some(x=>cleanText(x.title)===titleKey))return;
    if(tracks.some(x=>cleanText(x.title)===titleKey&&artistKey&&cleanText(x.uploader)===artistKey))return;
    if(Object.values(feedback).some(f=>f.trackId===t.id&&['dislike','heard'].includes(f.value)))return;
    const q=item.query;
@@ -282,7 +283,7 @@ function renderTracks(){
 }
 function renderFound(){
  $('foundCount').textContent=found.length;
- $('foundList').innerHTML=found.length?found.map((t,i)=>'<div class="track"><div class="track-main"><div class="track-title">'+esc(t.title)+'</div><div class="track-meta">'+esc(t.artist||'Артист не указан')+(t.rating==='like'?' · понравился':t.rating==='skip'?' · не зашёл':'')+'</div>'+(t.url?'<div class="track-links"><a target="_blank" rel="noopener" href="'+esc(t.url)+'">Открыть в SoundCloud ↗</a></div>':'')+'</div><div class="track-tools"><div class="found-rating"><button data-found-vote="'+i+'" data-value="like" class="'+(t.rating==='like'?'selected':'')+'">♥</button><button data-found-vote="'+i+'" data-value="skip" class="'+(t.rating==='skip'?'selected':'')+'">×</button></div><button data-found-remove="'+i+'">Убрать</button></div></div>').join(''):'<div class="empty">Пока нет сохранённых находок.</div>';
+ $('foundList').innerHTML=found.length?found.map((t,i)=>'<div class="track"><div class="track-main"><div class="track-title">'+esc(t.title)+'</div><div class="track-meta">'+esc(t.artist||'Артист не указан')+(t.rating==='like'?' · понравился':t.rating==='skip'?' · не зашёл':t.rating==='maybe'?' · на потом':'')+'</div>'+(t.url?'<div class="track-links"><a target="_blank" rel="noopener" href="'+esc(t.url)+'">Открыть в SoundCloud ↗</a></div>':'')+'</div><div class="track-tools"><div class="found-rating"><button data-found-vote="'+i+'" data-value="like" class="'+(t.rating==='like'?'selected':'')+'">♥</button><button data-found-vote="'+i+'" data-value="skip" class="'+(t.rating==='skip'?'selected':'')+'">×</button></div><button data-found-remove="'+i+'">Убрать</button></div></div>').join(''):'<div class="empty">Пока нет сохранённых находок.</div>';
 }
 function render(){renderProfile();renderRecommendations();renderQueries();renderSeeds();renderTracks();renderFound()}
 $('refreshFeed').addEventListener('click',()=>refreshFeed(true));
@@ -319,18 +320,6 @@ document.addEventListener('click',e=>{
    }
    save();renderRecommendations();renderFound();renderProfile();
    if(value==='like'||value==='okay'||value==='dislike')refreshFeed(true);
-  }
- }
- if(target.dataset.playRec!==undefined){
-  const rec=REC_TRACKS.find(r=>r.id===target.dataset.playRec);
-  const holder=document.querySelector('[data-rec-player="'+target.dataset.playRec+'"]');
-  if(rec&&holder){
-   if(holder.dataset.loaded==='1'){holder.innerHTML='';holder.dataset.loaded='';target.textContent='Слушать здесь'}
-   else{
-    const src='https://w.soundcloud.com/player/?url='+encodeURIComponent(rec.url)+'&auto_play=false&hide_related=true&show_comments=false&visual=true';
-    holder.innerHTML='<iframe loading="lazy" title="Плеер SoundCloud: '+esc(rec.title)+'" src="'+src+'" allow="autoplay" scrolling="no" frameborder="0"></iframe>';
-    holder.dataset.loaded='1';target.textContent='Свернуть плеер';
-   }
   }
  }
  if(target.dataset.recVote!==undefined){
