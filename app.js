@@ -1,6 +1,6 @@
 const $=id=>document.getElementById(id);
 const TRACK_KEY='radar-tracks',FOUND_KEY='radar-found',VOTE_KEY='radar-query-votes',MODE_KEY='radar-mode';
-const FEED_KEY='radar-dynamic-feed-v1',FEED_TIME_KEY='radar-dynamic-feed-time-v1',FEEDBACK_KEY='radar-dynamic-feedback-v1';
+const FEED_KEY='radar-dynamic-feed-v1',FEED_TIME_KEY='radar-dynamic-feed-time-v1',FEEDBACK_KEY='radar-dynamic-feedback-v1',FEED_PAGE_KEY='radar-dynamic-feed-page-v1';
 const esc=value=>String(value??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
 function readStore(key,fallback){try{const v=JSON.parse(localStorage.getItem(key)||'null');return v??fallback}catch{return fallback}}
 function migrateTrack(t){return{title:String(t.title||t.track_title||t.name||''),uploader:String(t.uploader||t.artist||t.username||t.user?.username||''),credit:String(t.credit||t.credited_artist||''),url:String(t.url||t.permalink_url||''),trackId:String(t.trackId||t.track_id||''),rating:t.rating||''}}
@@ -10,6 +10,7 @@ let votes=readStore(VOTE_KEY,{});
 let mode=readStore(MODE_KEY,'balanced');
 let feed=readStore(FEED_KEY,[]);
 let feedUpdated=Number(localStorage.getItem(FEED_TIME_KEY)||0);
+let feedPage=Number(localStorage.getItem(FEED_PAGE_KEY)||0);
 let feedback=readStore(FEEDBACK_KEY,{});
 let feedLoading=false;
 let visibleFeedCount=12;
@@ -41,7 +42,7 @@ function uniqueTracks(list){
  list.forEach(t=>{const key=t.trackId?'id:'+t.trackId:t.url?'url:'+t.url.split('?')[0]:'text:'+t.title.toLowerCase()+'|'+t.uploader.toLowerCase();if(!seen.has(key)){seen.add(key);out.push(t)}});
  return{tracks:out,duplicates:list.length-out.length};
 }
-function save(){localStorage.setItem(TRACK_KEY,JSON.stringify(tracks));localStorage.setItem(FOUND_KEY,JSON.stringify(found));localStorage.setItem(VOTE_KEY,JSON.stringify(votes));localStorage.setItem(MODE_KEY,JSON.stringify(mode));localStorage.setItem(FEED_KEY,JSON.stringify(feed));localStorage.setItem(FEEDBACK_KEY,JSON.stringify(feedback));localStorage.setItem(FEED_TIME_KEY,String(feedUpdated))}
+function save(){localStorage.setItem(TRACK_KEY,JSON.stringify(tracks));localStorage.setItem(FOUND_KEY,JSON.stringify(found));localStorage.setItem(VOTE_KEY,JSON.stringify(votes));localStorage.setItem(MODE_KEY,JSON.stringify(mode));localStorage.setItem(FEED_KEY,JSON.stringify(feed));localStorage.setItem(FEEDBACK_KEY,JSON.stringify(feedback));localStorage.setItem(FEED_TIME_KEY,String(feedUpdated));localStorage.setItem(FEED_PAGE_KEY,String(feedPage))}
 function wordCount(){const counts={};markerDefs.forEach(m=>counts[m.id]=tracks.filter(t=>m.re.test(t.title)).length);return counts}
 function uploaderCounts(){const c={};tracks.forEach(t=>{const u=t.uploader.trim();if(u&&u!=='.'&&u!=='†')c[u]=(c[u]||0)+1});return Object.entries(c).sort((a,b)=>b[1]-a[1])}
 function renderProfile(){
@@ -191,13 +192,14 @@ async function refreshFeed(force=false){
  if(!force&&feed.length&&Date.now()-feedUpdated<FEED_TTL)return;
  feedLoading=true;renderRecommendations();
  const queries=getDiscoveryQueries();
+ const pageOffset=(feedPage%5)*20;feedPage=(feedPage+1)%5;
  const tasks=queries.map(async q=>{
-  const params=new URLSearchParams({query:q.query,limit:'35',sort_method:'recent'});
+  const params=new URLSearchParams({query:q.query,limit:'35',sort_method:'recent',offset:String(pageOffset)});
   const data=await audiusGet('/tracks/search?'+params.toString());
   return data.map(t=>({raw:t,query:q}));
  });
- tasks.push(audiusGet('/tracks/trending/underground?limit=60').then(data=>data.map(t=>({raw:t,query:{bucket:'adjacent',label:'Underground trending'}}))));
- tasks.push(audiusGet('/tracks/latest?limit=40').then(data=>data.map(t=>({raw:t,query:{bucket:'try',label:'Свежие релизы'}}))));
+ tasks.push(audiusGet('/tracks/trending/underground?limit=60&offset='+pageOffset).then(data=>data.map(t=>({raw:t,query:{bucket:'adjacent',label:'Underground trending'}}))));
+ tasks.push(audiusGet('/tracks/latest?limit=40&offset='+pageOffset).then(data=>data.map(t=>({raw:t,query:{bucket:'try',label:'Свежие релизы'}}))));
  try{
   const results=await Promise.allSettled(tasks);
   const items=results.filter(r=>r.status==='fulfilled').flatMap(r=>r.value);
@@ -216,7 +218,7 @@ async function refreshFeed(force=false){
    t.score=scoreDynamicTrack(t,q,weights);
    t.bucket=q.bucket;
    t.reason=buildTrackReason(t,q);
-   if(oldSeen.has(t.id))t.score-=0.5;
+   if(oldSeen.has(t.id))t.score-=2.5;
    const previous=dedup.get(t.id);
    if(!previous||t.score>previous.score)dedup.set(t.id,t);
   });
