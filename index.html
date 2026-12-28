@@ -35,7 +35,16 @@
   </div>
 </section>
 <section class="panel">
-  <div class="section-head"><div><span class="num">02</span><h2>Музыкальный профиль</h2></div><button id="analyzeBtn" class="textbtn">Пересчитать ↗</button></div>
+  <div class="section-head"><div><span class="num">02</span><h2>Твоя музыкальная лента</h2></div><span id="recommendationCount" class="count">0 ТРЕКОВ</span></div>
+  <p class="muted">Новые треки из открытого музыкального каталога. Лента собирается по сигналам из твоих лайков и меняется после твоих оценок.</p>
+  <div class="feed-toolbar"><button id="refreshFeed">Обновить ленту ↻</button><span id="feedStatus" class="status" aria-live="polite">Жду первый подбор.</span></div>
+  <div id="recommendationList" class="recommendation-list"><div class="empty">Импортируй лайки, чтобы собрать первую подборку.</div></div>
+  <button id="showMoreFeed" class="show-more" hidden>Показать ещё</button>
+  <p class="note">«Зашло» усиливает похожие признаки. «Норм» даёт слабый положительный сигнал. «Не моё» уменьшает вес похожих направлений. «Уже слышал» просто убирает трек. «На потом» сохраняет находку.</p>
+  <p class="note">Источник рекомендаций — Audius. Кнопка SoundCloud ищет эту композицию на SoundCloud, если там есть загрузка.</p>
+</section>
+<section class="panel">
+  <div class="section-head"><div><span class="num">03</span><h2>Музыкальный профиль</h2></div><button id="analyzeBtn" class="textbtn">Пересчитать ↗</button></div>
   <div id="profileSummary" class="profile-summary"></div>
   <h3>Маркеры в названиях треков</h3>
   <p class="hint">Это частоты слов и пометок в названиях, а не распознавание аудио.</p>
@@ -43,15 +52,6 @@
   <h3>Аккаунты, загрузившие несколько треков</h3>
   <div id="uploaderList" class="chips"></div>
   <p id="profileNote" class="note"></p>
-</section>
-<section class="panel">
-  <div class="section-head"><div><span class="num">03</span><h2>Твоя музыкальная лента</h2></div><span id="recommendationCount" class="count">0 ТРЕКОВ</span></div>
-  <p class="muted">Новые треки из открытого музыкального каталога. Лента собирается по сигналам из твоих лайков и меняется после твоих оценок.</p>
-  <div class="feed-toolbar"><button id="refreshFeed">Обновить ленту ↻</button><span id="feedStatus" class="status" aria-live="polite">Жду первый подбор.</span></div>
-  <div id="recommendationList" class="recommendation-list"><div class="empty">Импортируй лайки, чтобы собрать первую подборку.</div></div>
-  <button id="showMoreFeed" class="show-more" hidden>Показать ещё</button>
-  <p class="note">«Зашло» усиливает похожие признаки. «Норм» даёт слабый положительный сигнал. «Не моё» уменьшает вес похожих направлений. «Уже слышал» просто убирает трек. «На потом» сохраняет находку.</p>
-  <p class="note">Источник рекомендаций — Audius. Кнопка SoundCloud ищет эту композицию на SoundCloud, если там есть загрузка.</p>
 </section>
 <section class="panel">
   <div class="section-head"><div><span class="num">04</span><h2>Дополнительные поисковые направления</h2></div><div class="mode-switch"><button id="balancedMode" class="mode active">Ближе к вкусу</button><button id="exploreMode" class="mode">В сторону нового</button></div></div>
