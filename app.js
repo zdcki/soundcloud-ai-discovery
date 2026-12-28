@@ -93,12 +93,17 @@ function safeAudiusUrl(value){
  let raw=String(value||'').trim();
  if(!raw)return '';
  if(raw.startsWith('//'))raw='https:'+raw;
- if(/^audius\.co\//i.test(raw))raw='https://'+raw;
+ else if(/^audius\.co\//i.test(raw))raw='https://'+raw;
+ else if(!/^https?:\/\//i.test(raw)){
+  if(/^[a-z][a-z0-9+.-]*:/i.test(raw))return '';
+  raw='https://audius.co/'+raw.replace(/^\/+/, '');
+ }
  const match=raw.match(/^https?:\/\/([^/?#]+)([^\s]*)$/i);
  if(!match)return '';
- const host=match[1].toLowerCase().replace(/:\d+$/,'');
- if(host!=='audius.co'&&!host.endsWith('.audius.co'))return '';
- return 'https://'+match[1]+match[2];
+ const authority=match[1].toLowerCase();
+ if(authority.includes('@')||/:\d+$/.test(authority))return '';
+ if(authority!=='audius.co'&&!authority.endsWith('.audius.co'))return '';
+ return 'https://'+authority+match[2];
 }
 function trackMeta(t){
  const user=t.user&&typeof t.user==='object'?t.user:{};
@@ -360,4 +365,4 @@ document.addEventListener('click',e=>{
  if(target.dataset.foundRemove!==undefined){found.splice(Number(target.dataset.foundRemove),1);save();renderFound();renderProfile()}
 });
 save();render();autoRefreshFeed();
-if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js?v=0.5.3').catch(()=>{}));
+if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js?v=0.5.4').catch(()=>{}));
