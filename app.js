@@ -115,8 +115,8 @@ function trackMeta(t){
  };
 }
 function isSafeMediaTrack(t){
- const text=cleanText([t.title,t.artist,t.genre,t.mood,...t.tags].join(' '));
- const excluded=/\b(weed|marijuana|cannabis|cocaine|heroin|fentanyl|meth|methamphetamine|xanax|percocet|oxy|lean|alcohol|vodka|cocaine|pills|drug|drugs|gun|guns|pistol|rifle|knife|suicide|self harm)\b/i;
+ const text=cleanText([t.title,t.artist,t.genre,t.mood,t.description,...t.tags].join(' '));
+ const excluded=/\b(weed|marijuana|cannabis|cocaine|heroin|fentanyl|meth|methamphetamine|xanax|percocet|oxy|lean|opium|alcohol|vodka|beer|wine|tobacco|nicotine|vape|cigarette|pills|drug|drugs|gun|guns|pistol|rifle|knife|suicide|self harm)\b/i;
  return !excluded.test(text);
 }
 async function audiusGet(path){
