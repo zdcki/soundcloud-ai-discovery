@@ -1,11 +1,12 @@
 const $=id=>document.getElementById(id);
-const TRACK_KEY='radar-tracks',FOUND_KEY='radar-found',VOTE_KEY='radar-query-votes';
+const TRACK_KEY='radar-tracks',FOUND_KEY='radar-found',VOTE_KEY='radar-query-votes',MODE_KEY='radar-mode';
 const esc=value=>String(value??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
 function readStore(key,fallback){try{const v=JSON.parse(localStorage.getItem(key)||'null');return v??fallback}catch{return fallback}}
 function migrateTrack(t){return{title:String(t.title||t.track_title||t.name||''),uploader:String(t.uploader||t.artist||t.username||t.user?.username||''),credit:String(t.credit||t.credited_artist||''),url:String(t.url||t.permalink_url||''),trackId:String(t.trackId||t.track_id||''),rating:t.rating||''}}
 let tracks=readStore(TRACK_KEY,[]).map(migrateTrack).filter(t=>t.title||t.uploader);
 let found=readStore(FOUND_KEY,[]);
 let votes=readStore(VOTE_KEY,{});
+let mode=readStore(MODE_KEY,'balanced');
 const markerDefs=[
 {id:'remix',label:'Ремиксы / flip',re:/\bremix\b|\bflip\b/i},
 {id:'mylancore',label:'Mylancore',re:/mylancore/i},
@@ -34,7 +35,7 @@ function uniqueTracks(list){
  list.forEach(t=>{const key=t.trackId?'id:'+t.trackId:t.url?'url:'+t.url.split('?')[0]:'text:'+t.title.toLowerCase()+'|'+t.uploader.toLowerCase();if(!seen.has(key)){seen.add(key);out.push(t)}});
  return{tracks:out,duplicates:list.length-out.length};
 }
-function save(){localStorage.setItem(TRACK_KEY,JSON.stringify(tracks));localStorage.setItem(FOUND_KEY,JSON.stringify(found));localStorage.setItem(VOTE_KEY,JSON.stringify(votes))}
+function save(){localStorage.setItem(TRACK_KEY,JSON.stringify(tracks));localStorage.setItem(FOUND_KEY,JSON.stringify(found));localStorage.setItem(VOTE_KEY,JSON.stringify(votes));localStorage.setItem(MODE_KEY,JSON.stringify(mode))}
 function wordCount(){const counts={};markerDefs.forEach(m=>counts[m.id]=tracks.filter(t=>m.re.test(t.title)).length);return counts}
 function uploaderCounts(){const c={};tracks.forEach(t=>{const u=t.uploader.trim();if(u&&u!=='.'&&u!=='†')c[u]=(c[u]||0)+1});return Object.entries(c).sort((a,b)=>b[1]-a[1])}
 function renderProfile(){
@@ -53,21 +54,33 @@ function renderProfile(){
 }
 function makeRecommendations(){
  const m=wordCount(),list=[];
- function add(id,title,description,query,evidence){list.push({id,title,description,query,evidence})}
- if(m.mylancore)add('mylancore','Mylancore и соседняя сцена','9 упоминаний в названиях. Проверим артистов и ремиксеров, работающих рядом с этим звучанием.','mylancore remix russian underground soundcloud',m.mylancore);
- if(m.hoodtrap)add('hoodtrap','Hoodtrap','В библиотеке есть несколько прямых упоминаний hoodtrap. Ищем похожую сцену, не ограничиваясь теми же аккаунтами.','russian hoodtrap underground rap new artists soundcloud',m.hoodtrap);
- if(m.slowed)add('slowed','Slowed / замедленные версии','Замедленные версии встречаются несколько раз. Проверим атмосферный и меланхоличный андеграунд рядом с ними.','dark atmospheric slowed alternative rap soundcloud',m.slowed);
- if(m.opium)add('opium','Мрачные и экспериментальные ремиксы','В двух названиях есть характерная стилистическая пометка. Проверим смежное звучание без копирования этого тега.','dark atmospheric experimental rap remixes soundcloud',m.opium);
- if(m.jerk)add('jerk','Jerk','Есть прямое упоминание Jerk. Это пока слабый сигнал, поэтому направление экспериментальное.','jerk rap underground soundcloud new artists',m.jerk);
- if(m.melancore)add('melancore','Melancore','Встречается прямое упоминание melancore. Проверим родственные меланхоличные интернет-ремиксы.','melancore russian soundcloud underground remix',m.melancore);
- if(m.remix)add('remix','Ремиксы, flips и mashup','В лайках много remix-пометок. Ищем небольших продюсеров и альтернативные версии знакомых треков.','russian underground remix flip mashup soundcloud producers',m.remix);
- add('scene','Новые имена русского SoundCloud-андеграунда','Широкий поиск за пределами аккаунтов, которые уже часто встречаются в лайках.','russian underground soundcloud rap new artists 2026',0);
- return list.sort((a,b)=>(votes[b.id]==='like'?1:0)-(votes[a.id]==='like'?1:0)||(votes[a.id]==='skip'?1:0)-(votes[b.id]==='skip'?1:0)||b.evidence-a.evidence);
+ function add(id,title,description,query,evidence,novelty){list.push({id,title,description,query,evidence,novelty})}
+ if(m.mylancore)add('mylancore','Рядом с Mylancore','В твоих лайках есть несколько таких пометок. Ищем смежную меланхоличную интернет-сцену, но не ограничиваемся теми же загрузчиками.','mylancore adjacent melancholic underground soundcloud producers',m.mylancore,2);
+ if(m.hoodtrap)add('hoodtrap','Hoodtrap и новые продюсеры','Есть прямые упоминания hoodtrap. Пробуем найти новые имена и необычную ритмику.','hoodtrap experimental rap independent soundcloud producers',m.hoodtrap,4);
+ if(m.slowed)add('slowed','Замедленное и атмосферное','Slowed-версии повторяются в лайках. Ищем атмосферный альтернативный рэп и более мелодичные биты.','atmospheric slowed alternative rap soundcloud new artists',m.slowed,3);
+ if(m.jerk)add('jerk','Ломаные ритмы','Есть отдельное упоминание jerk. Это слабый сигнал, поэтому маршрут уводит в смежные экспериментальные ритмы.','jerk inspired experimental rap underground soundcloud',m.jerk,5);
+ if(m.remix)add('remix','Flips, ремиксы и новые версии','Ремиксов и flips много. Ищем небольших продюсеров и неожиданные переработки, а не повторяем уже знакомые треки.','russian underground remix flip mashup independent producers soundcloud',m.remix,2);
+ if(m.melancore)add('melancore','Меланхоличный андеграунд','Встречается прямой маркер melancore. Проверяем родственные сцены, не зацикливаясь на одном теге.','melancholic internet rap alternative underground soundcloud',m.melancore,3);
+ add('cloud','Мелодичный интернет-рэп','Уходим от точных тегов: мелодичный вокал, воздушные биты и независимые артисты.','melodic cloud rap alternative underground soundcloud',0,4);
+ add('newscene','Новые имена русского SoundCloud','Широкий поиск по независимой сцене, без привязки к аккаунтам из твоих лайков.','russian underground soundcloud rap new artists',0,5);
+ add('leftfield','Неочевидные соседние жанры','Проверяем сочетания альтернативного рэпа, электроники и экспериментального продакшена.','leftfield alternative rap experimental electronic soundcloud',0,5);
+ const score=q=>(q.evidence*(mode==='balanced'?3:1))+q.novelty*(mode==='balanced'?1:4)+(votes[q.id]==='like'?30:0)-(votes[q.id]==='skip'?100:0);
+ return list.filter(q=>mode==='explore'||votes[q.id]!=='skip').sort((a,b)=>score(b)-score(a));
 }
 function renderQueries(){
  if(!tracks.length){$('queryList').innerHTML='<div class="empty">Сначала импортируй библиотеку.</div>';return}
  const list=makeRecommendations();
+ $('balancedMode').classList.toggle('active',mode==='balanced');$('exploreMode').classList.toggle('active',mode==='explore');
  $('queryList').innerHTML=list.map(q=>'<div class="query '+(votes[q.id]==='skip'?'query-muted':'')+'"><div><div class="query-title">'+esc(q.title)+'</div><div class="query-desc">'+esc(q.description)+'</div></div><div class="query-actions"><a target="_blank" rel="noopener" href="https://soundcloud.com/search?q='+encodeURIComponent(q.query)+'">Искать ↗</a><button data-vote="'+esc(q.id)+'" data-value="like" class="'+(votes[q.id]==='like'?'selected':'')+'">Больше такого</button><button data-vote="'+esc(q.id)+'" data-value="skip" class="'+(votes[q.id]==='skip'?'selected':'')+'">Не моё</button></div></div>').join('');
+}
+function renderSeeds(){
+ const markers=wordCount();
+ const score=t=>markerDefs.reduce((n,m)=>n+(m.re.test(t.title)?(markers[m.id]||1):0),0);
+ const candidates=tracks.filter(t=>t.url).map(t=>({t,s:score(t)})).sort((a,b)=>b.s-a.s);
+ const picked=[],seen=new Set();
+ for(const item of candidates){const key=item.t.title.toLowerCase();if(!seen.has(key)){seen.add(key);picked.push(item.t)}if(picked.length>=6)break}
+ $('seedCount').textContent=picked.length+' ТРЕКОВ';
+ $('seedTracks').innerHTML=picked.map(t=>'<div class="seed"><div class="seed-main"><div class="seed-title">'+esc(t.title)+'</div><div class="seed-meta">Твой лайк · аккаунт загрузчика: '+esc(t.uploader||'не указан')+'</div></div><div class="seed-links"><a target="_blank" rel="noopener" href="'+esc(t.url)+'">Открыть ↗</a><a target="_blank" rel="noopener" href="https://soundcloud.com/search?q='+encodeURIComponent(t.title+' similar tracks')+'">Похожие ↗</a></div></div>').join('')||'<div class="empty">Для поиска нужны треки со ссылками.</div>';
 }
 function renderTracks(){
  const filter=$('trackFilter').value.trim().toLowerCase();
@@ -79,7 +92,7 @@ function renderFound(){
  $('foundCount').textContent=found.length;
  $('foundList').innerHTML=found.length?found.map((t,i)=>'<div class="track"><div class="track-main"><div class="track-title">'+esc(t.title)+'</div><div class="track-meta">'+esc(t.artist||'Артист не указан')+(t.rating==='like'?' · понравился':t.rating==='skip'?' · не зашёл':'')+'</div>'+(t.url?'<div class="track-links"><a target="_blank" rel="noopener" href="'+esc(t.url)+'">Открыть в SoundCloud ↗</a></div>':'')+'</div><div class="track-tools"><div class="found-rating"><button data-found-vote="'+i+'" data-value="like" class="'+(t.rating==='like'?'selected':'')+'">♥</button><button data-found-vote="'+i+'" data-value="skip" class="'+(t.rating==='skip'?'selected':'')+'">×</button></div><button data-found-remove="'+i+'">Убрать</button></div></div>').join(''):'<div class="empty">Пока нет сохранённых находок.</div>';
 }
-function render(){renderProfile();renderQueries();renderTracks();renderFound()}
+function render(){renderProfile();renderQueries();renderSeeds();renderTracks();renderFound()}
 $('fileInput').addEventListener('change',async e=>{
  const file=e.target.files[0];if(!file)return;
  try{const raw=await file.text();let data;if(file.name.toLowerCase().endsWith('.csv'))data=parseCSV(raw);else data=JSON.parse(raw);
@@ -88,7 +101,8 @@ $('fileInput').addEventListener('change',async e=>{
  $('importStatus').textContent='Импортировано '+tracks.length+' треков'+(unique.duplicates?' · повторов убрано: '+unique.duplicates:'')+'.';
  }catch(err){$('importStatus').textContent='Ошибка импорта: '+err.message}
 });
-$('analyzeBtn').onclick=render;$('refreshQueries').onclick=renderQueries;$('trackFilter').addEventListener('input',renderTracks);
+$('analyzeBtn').onclick=render;$('trackFilter').addEventListener('input',renderTracks);
+$('balancedMode').onclick=()=>{mode='balanced';save();renderQueries()};$('exploreMode').onclick=()=>{mode='explore';save();renderQueries()};
 $('addTrack').onclick=()=>{
  const title=$('manualTitle').value.trim();if(!title)return;
  tracks.unshift(migrateTrack({title,uploader:$('manualUploader').value.trim(),credit:$('manualCredit').value.trim(),url:$('manualUrl').value.trim()}));
