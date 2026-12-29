@@ -12,8 +12,6 @@ let feed=readStore(FEED_KEY,[]);
 let feedUpdated=Number(localStorage.getItem(FEED_TIME_KEY)||0);
 let feedPage=Number(localStorage.getItem(FEED_PAGE_KEY)||0);
 let feedback=readStore(FEEDBACK_KEY,{});
-let activeSCPlayerId='';
-let scPlayerErrors={};
 let feedLoading=false;
 let visibleFeedCount=12;
 const markerDefs=[
@@ -128,67 +126,6 @@ function soundCloudSearchUrl(title,artist){
 function soundCloudBrowserSearchUrl(title,artist){
  const query='site:soundcloud.com "'+String(title||'').trim()+'" "'+String(artist||'').trim()+'"';
  return 'https://www.google.com/search?q='+encodeURIComponent(query);
-}
-function soundCloudWidgetSearchUrl(title,artist){
- const params=new URLSearchParams({
-  url:soundCloudSearchUrl(title,artist),
-  color:'ff784f',
-  auto_play:'false',
-  hide_related:'false',
-  show_comments:'false',
-  show_user:'true',
-  show_reposts:'false',
-  show_artwork:'true',
-  visual:'true',
-  sharing:'true',
-  download:'false'
- });
- return 'https://w.soundcloud.com/player/?'+params.toString();
-}
-function bindSoundCloudSearchWidget(id){
- const frame=$('sc-search-frame-'+id);
- const status=$('sc-search-status-'+id);
- if(!frame||!status)return;
- if(!window.SC||!window.SC.Widget){
-  status.textContent='Widget API SoundCloud не загрузился. Используй поиск по ссылке.';
-  return;
- }
- try{
-  const widget=window.SC.Widget(frame);
-  widget.bind(window.SC.Widget.Events.READY,()=>{
-   widget.getSounds(sounds=>{
-    const current=$('sc-search-status-'+id);
-    if(!current)return;
-    if(Array.isArray(sounds)&&sounds.length){
-     current.textContent='SoundCloud загрузил '+sounds.length+' результатов. Можно слушать прямо здесь.';
-    }else{
-     current.textContent='SoundCloud не вернул результаты для встроенного поиска. Открой поиск по ссылке.';
-    }
-   });
-  });
-  widget.bind(window.SC.Widget.Events.PLAY,()=>{
-   widget.getCurrentSound(sound=>{
-    const current=$('sc-search-status-'+id);
-    if(!current)return;
-    const title=String(sound&&sound.title||'').trim();
-    current.textContent=title?'Сейчас играет: '+title:'Воспроизводится SoundCloud.';
-   });
-  });
-  widget.bind(window.SC.Widget.Events.ERROR,()=>{
-   scPlayerErrors[id]='SoundCloud не разрешил встроить страницу поиска. Открой результаты через ссылку.';
-   const current=$('sc-search-status-'+id);
-   if(current)current.textContent=scPlayerErrors[id];
-  });
- }catch{
-  const current=$('sc-search-status-'+id);
-  if(current)current.textContent='Не удалось подключить SoundCloud Widget. Открой результаты через ссылку.';
- }
-}
-function toggleSoundCloudSearchPlayer(id){
- activeSCPlayerId=activeSCPlayerId===id?'':id;
- if(activeSCPlayerId)scPlayerErrors[id]='';
- renderRecommendations();
- if(activeSCPlayerId)requestAnimationFrame(()=>bindSoundCloudSearchWidget(id));
 }
 function trackMeta(t){
  const user=t.user&&typeof t.user==='object'?t.user:{};
@@ -370,14 +307,11 @@ function renderRecommendations(){
  list.innerHTML=shown.length?shown.map(t=>{
   const id=String(t.id);
   const category=t.bucket==='core'?'ПОХОЖЕ НА ТВОЁ':t.bucket==='adjacent'?'СМЕЖНОЕ ЗВУЧАНИЕ':'СТОИТ ПОПРОБОВАТЬ';
-  const image=t.artwork&&/^https:\/\//i.test(t.artwork)?'<img loading="lazy" src="'+esc(t.artwork)+'" alt="">':'<div class="rec-placeholder">◉</div>';
+  const image=String(t.artwork||'').startsWith('https://')?'<img loading="lazy" src="'+esc(t.artwork)+'" alt="">':'<div class="rec-placeholder">◉</div>';
   const soundcloud=soundCloudSearchUrl(t.title,t.artist);
   const browserSearch=soundCloudBrowserSearchUrl(t.title,t.artist);
   const tags=[t.genre,t.mood,...(t.tags||[])].filter(Boolean).slice(0,4).join(' · ');
-  const player=activeSCPlayerId===id
-   ?'<div class="sc-player"><iframe id="sc-search-frame-'+esc(id)+'" title="Поиск SoundCloud: '+esc(t.title)+'" loading="lazy" scrolling="no" frameborder="0" allow="autoplay" src="'+esc(soundCloudWidgetSearchUrl(t.title,t.artist))+'"></iframe><div class="sc-player-tools"><span id="sc-search-status-'+esc(id)+'">'+esc(scPlayerErrors[id]||'Пробую загрузить поиск SoundCloud во встроенный плеер…')+'</span><button type="button" data-sc-close="'+esc(id)+'">Закрыть плеер</button></div></div>'
-   :'<div class="sc-connect-trigger"><button type="button" data-sc-toggle="'+esc(id)+'">Слушать здесь</button></div>';
-  return '<article class="dynamic-rec"><div class="dynamic-rec-art">'+image+'</div><div class="dynamic-rec-main"><div class="rec-tag">'+category+'</div><div class="rec-title">'+esc(t.title)+'</div><div class="rec-artist">'+esc(t.artist)+'</div><div class="rec-meta">'+esc(tags||t.reason)+'</div><p class="rec-reason">'+esc(t.reason)+'</p><div class="rec-actions"><a class="rec-open" target="_blank" rel="noopener" href="'+esc(soundcloud)+'">Найти в SoundCloud ↗</a><a class="rec-browser" target="_blank" rel="noopener" href="'+esc(browserSearch)+'" title="Запасной способ для iPhone, если приложение SoundCloud теряет поисковый запрос">Поиск через браузер ↗</a></div>'+player+'<div class="rec-feedback"><button data-feed-vote="'+esc(id)+'" data-value="like">Зашло</button><button data-feed-vote="'+esc(id)+'" data-value="okay" class="rec-secondary">Норм</button><button data-feed-vote="'+esc(id)+'" data-value="dislike" class="rec-secondary">Не моё</button><button data-feed-vote="'+esc(id)+'" data-value="heard" class="rec-secondary">Уже слышал</button><button data-feed-vote="'+esc(id)+'" data-value="later" class="rec-secondary">На потом</button></div></div></article>';
+  return '<article class="dynamic-rec"><div class="dynamic-rec-art">'+image+'</div><div class="dynamic-rec-main"><div class="rec-tag">'+category+'</div><div class="rec-title">'+esc(t.title)+'</div><div class="rec-artist">'+esc(t.artist)+'</div><div class="rec-meta">'+esc(tags||t.reason)+'</div><p class="rec-reason">'+esc(t.reason)+'</p><div class="rec-actions"><a class="rec-open" target="_blank" rel="noopener" href="'+esc(soundcloud)+'">Найти в SoundCloud ↗</a><a class="rec-browser" target="_blank" rel="noopener" href="'+esc(browserSearch)+'" title="Запасной способ для iPhone, если приложение SoundCloud теряет поисковый запрос">Поиск через браузер ↗</a></div><div class="rec-feedback"><button data-feed-vote="'+esc(id)+'" data-value="like">Зашло</button><button data-feed-vote="'+esc(id)+'" data-value="okay" class="rec-secondary">Норм</button><button data-feed-vote="'+esc(id)+'" data-value="dislike" class="rec-secondary">Не моё</button><button data-feed-vote="'+esc(id)+'" data-value="heard" class="rec-secondary">Уже слышал</button><button data-feed-vote="'+esc(id)+'" data-value="later" class="rec-secondary">На потом</button></div></div></article>';
  }).join(''):'<div class="empty">'+(feedLoading?'Подбираю свежие треки…':'Пока всё просмотрено. Обнови ленту, чтобы найти новые композиции.')+'</div>';
  $('showMoreFeed').hidden=filtered.length<=visibleFeedCount;
 }
@@ -439,10 +373,6 @@ $('addFound').onclick=()=>{
  $('foundTitle').value='';$('foundArtist').value='';$('foundUrl').value='';save();renderFound();renderProfile();
 };
 document.addEventListener('click',e=>{
- const scToggle=e.target.closest('[data-sc-toggle]');
- const scClose=e.target.closest('[data-sc-close]');
- if(scToggle){toggleSoundCloudSearchPlayer(scToggle.dataset.scToggle);return}
- if(scClose){activeSCPlayerId='';renderRecommendations();return}
  const target=e.target;
  if(target.dataset.feedVote){
   const item=feed.find(t=>t.id===target.dataset.feedVote);
@@ -463,4 +393,4 @@ document.addEventListener('click',e=>{
  if(target.dataset.foundRemove!==undefined){found.splice(Number(target.dataset.foundRemove),1);save();renderFound();renderProfile()}
 });
 save();render();autoRefreshFeed();
-if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js?v=0.9.0').catch(()=>{}));
+if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js?v=0.9.1').catch(()=>{}));
