@@ -1,6 +1,6 @@
 const $=id=>document.getElementById(id);
 const TRACK_KEY='radar-tracks',FOUND_KEY='radar-found',VOTE_KEY='radar-query-votes',MODE_KEY='radar-mode';
-const FEED_KEY='radar-dynamic-feed-v5',FEED_TIME_KEY='radar-dynamic-feed-time-v5',FEEDBACK_KEY='radar-dynamic-feedback-v1',FEED_PAGE_KEY='radar-dynamic-feed-page-v5',SC_MATCH_KEY='radar-soundcloud-matches-v4';
+const FEED_KEY='radar-dynamic-feed-v6',FEED_TIME_KEY='radar-dynamic-feed-time-v6',FEEDBACK_KEY='radar-dynamic-feedback-v1',FEED_PAGE_KEY='radar-dynamic-feed-page-v6',SC_MATCH_KEY='radar-soundcloud-matches-v4';
 const esc=value=>String(value??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
 function readStore(key,fallback){try{const v=JSON.parse(localStorage.getItem(key)||'null');return v??fallback}catch{return fallback}}
 function listify(value){
@@ -356,13 +356,19 @@ async function extractAudiusTracks(response){
 async function audiusGet(path){
  let lastError=null;
  for(const base of AUDIUS_BASES){
+  const controller=new AbortController();
+  const timeout=setTimeout(()=>controller.abort(),14000);
   try{
-   const response=await fetch(base+path,{method:'GET',headers:{Accept:'application/json'},cache:'no-store'});
+   const response=await fetch(base+path,{method:'GET',headers:{Accept:'application/json'},cache:'no-store',signal:controller.signal});
    if(!response.ok)throw new Error('HTTP '+response.status+' от '+new URL(base).hostname);
    const data=await extractAudiusTracks(response);
    if(data.length)return data;
    lastError=new Error('Пустой ответ от '+new URL(base).hostname);
-  }catch(error){lastError=error}
+  }catch(error){
+   lastError=error;
+  }finally{
+   clearTimeout(timeout);
+  }
  }
  throw lastError||new Error('Музыкальный каталог пока недоступен');
 }
@@ -416,8 +422,8 @@ function wordCount(){
  return counts;
 }
 function getDiscoveryQueries(){
- const profile=tasteProfile();
  const counts=wordCount();
+ const profile=tasteProfile();
  const queries=[];
  const add=(q,bucket,label)=>{
   const query=String(q||'').trim();
@@ -427,19 +433,21 @@ function getDiscoveryQueries(){
   {id:'mylancore',query:'mylancore',label:'Mylancore'},
   {id:'hoodtrap',query:'hoodtrap',label:'Hoodtrap'},
   {id:'melancore',query:'melancore',label:'Melancore'},
-  {id:'slowed',query:'slowed alternative rap',label:'Slowed / atmospheric'},
+  {id:'slowed',query:'slowed alternative hip hop',label:'Slowed / atmospheric'},
   {id:'jerk',query:'jerk rap',label:'Jerk'},
+  {id:'remix',query:'underground remix flip',label:'Remix / flip'},
   {id:'alt',query:'alternative hip hop',label:'Alternative hip-hop'},
   {id:'cloud',query:'cloud rap',label:'Cloud rap'}
  ];
  explicit.filter(x=>counts[x.id]>0).sort((a,b)=>counts[b.id]-counts[a.id]).forEach(x=>add(x.query,'core',x.label));
- Object.entries(profile.genres).sort((a,b)=>b[1]-a[1]).slice(0,3).forEach(([term])=>add(term,'core','Жанр из твоих лайков: '+term));
- Object.entries(profile.tags).sort((a,b)=>b[1]-a[1]).slice(0,4).forEach(([term])=>add(term,'core','Тег из твоих лайков: '+term));
- Object.entries(profile.terms).sort((a,b)=>b[1]-a[1]).slice(0,3).forEach(([term])=>add(term,'core','Повторяется в названиях лайков: '+term));
- Object.entries(profile.moods).sort((a,b)=>b[1]-a[1]).slice(0,2).forEach(([term])=>add(term,'adjacent','Настроение из твоих лайков: '+term));
- if(queries.length<2){
-  tracks.filter(t=>t.title).slice(0,Math.min(4,tracks.length)).forEach(t=>add(t.title,'core','Рядом с твоим лайком: '+t.title));
- }
+ Object.entries(profile.genres).sort((a,b)=>b[1]-a[1]).slice(0,2).forEach(([term])=>add(term,'core','Жанр из твоих лайков: '+term));
+ Object.entries(profile.tags).sort((a,b)=>b[1]-a[1]).slice(0,3).forEach(([term])=>add(term,'core','Тег из твоих лайков: '+term));
+ Object.entries(profile.terms).sort((a,b)=>b[1]-a[1]).slice(0,2).forEach(([term])=>add(term,'core','Повторяется в названиях лайков: '+term));
+ // Keep these as low-priority fallback routes, matching the old 0.6 discovery behaviour.
+ add('alternative hip hop','core','Alternative hip-hop');
+ add('experimental hip hop','adjacent','Experimental hip-hop');
+ add('leftfield electronic','try','Необычная электроника');
+ add('alternative rock','try','Альтернативный рок');
  return queries.slice(0,8);
 }
 function profileFeedbackWeights(){
@@ -490,55 +498,76 @@ async function refreshFeed(force=false){
  if(feedLoading||!tracks.length)return;
  if(!force&&feed.length&&Date.now()-feedUpdated<FEED_TTL)return;
  feedLoading=true;renderRecommendations();
- const queries=getDiscoveryQueries().slice(0,6);
- const pageOffset=(feedPage%5)*20;feedPage=(feedPage+1)%5;
+ const queries=getDiscoveryQueries();
+ const pageOffset=(feedPage%5)*20;
+ feedPage=(feedPage+1)%5;
+ const tasks=queries.map(async query=>{
+  const data=await audiusSearchTracks(query.query,pageOffset);
+  return data.map(raw=>({raw,query}));
+ });
+ // Restore the 0.6.1 safety net, but keep trending in lower-priority buckets.
+ tasks.push(audiusGet('/tracks/trending/underground?limit=80&offset='+pageOffset).then(data=>
+  data.map(raw=>({raw,query:{bucket:'adjacent',label:'Underground trending'}}))
+ ));
+ tasks.push(audiusGet('/tracks/trending?limit=60&time=week&offset='+pageOffset).then(data=>
+  data.map(raw=>({raw,query:{bucket:'try',label:'Свежие релизы недели'}}))
+ ));
  try{
-  if(!queries.length)throw new Error('В лайках пока не нашлось поисковых меток. Нужны названия, теги или жанры.');
-  const results=await Promise.allSettled(queries.map(q=>searchSoundCloudTaste(q)));
-  const items=results.filter(r=>r.status==='fulfilled').flatMap(r=>r.value||[]);
+  const results=await Promise.allSettled(tasks);
+  const items=results.filter(result=>result.status==='fulfilled').flatMap(result=>result.value||[]);
   if(!items.length){
-   const failures=results.filter(r=>r.status==='rejected').length;
-   throw new Error(failures===queries.length?'SoundCloud-поиск сейчас недоступен. Попробуй чуть позже.':'По твоим музыкальным меткам пока не нашлись подходящие SoundCloud-треки.');
+   const failures=results.filter(result=>result.status==='rejected').length;
+   throw new Error(failures===tasks.length?'Музыкальный каталог сейчас недоступен.':'Каталог не вернул треки по этим направлениям.');
   }
   const weights=profileFeedbackWeights();
   const profile=tasteProfile();
-  const oldSeen=new Set(feed.map(t=>t.id));
-  const owned=new Set(tracks.map(t=>cleanText(t.title)).filter(Boolean));
-  const ownedUrls=new Set(tracks.map(t=>safeSoundCloudUrl(t.url)).filter(Boolean));
-  const stats={received:items.length,duplicate:0,owned:0,unsafe:0,feedback:0};
+  const oldSeen=new Set(feed.map(track=>track.id));
+  const ownedTitles=new Set(tracks.map(track=>cleanText(track.title)).filter(Boolean));
+  const ownedUrls=new Set(tracks.map(track=>safeSoundCloudUrl(track.url)).filter(Boolean));
   const dedup=new Map();
+  const stats={received:items.length,noId:0,noTitle:0,noLink:0,unsafe:0,owned:0,feedback:0};
   items.forEach(item=>{
-   const t=item.track;
-   if(!t||!t.id||!t.title||!soundCloudTrackUrl(t.url))return;
-   const titleKey=cleanText(t.title);
-   const canonicalUrl=soundCloudTrackUrl(t.url);
-   if(ownedUrls.has(canonicalUrl)||owned.has(titleKey)||found.some(x=>cleanText(x.title)===titleKey)){stats.owned++;return}
-   if(!isSafeMediaTrack(t)){stats.unsafe++;return}
-   if(Object.values(feedback).some(f=>f.trackId===t.id&&['dislike','heard'].includes(f.value))){stats.feedback++;return}
-   t.score=scoreDynamicTrack(t,item.query,weights,profile);
-   t.bucket=item.query.bucket||'core';
-   t.reason='Найден непосредственно в SoundCloud по сигналу твоих лайков: '+item.query.label+'.';
-   if(oldSeen.has(t.id))t.score-=2.5;
-   const previous=dedup.get(canonicalUrl);
-   if(previous){stats.duplicate++;if(t.score>previous.score)dedup.set(canonicalUrl,t)}
-   else dedup.set(canonicalUrl,t);
+   const track=trackMeta(item.raw);
+   if(!track.id){stats.noId++;return}
+   if(!track.title){stats.noTitle++;return}
+   if(!track.url){stats.noLink++;return}
+   if(!isSafeMediaTrack(track)){stats.unsafe++;return}
+   const titleKey=cleanText(track.title);
+   const canonicalUrl=safeAudiusUrl(track.url);
+   if(ownedTitles.has(titleKey)||ownedUrls.has(canonicalUrl)||found.some(saved=>cleanText(saved.title)===titleKey)){stats.owned++;return}
+   if(Object.values(feedback).some(value=>value.trackId===track.id&&['dislike','heard'].includes(value.value))){stats.feedback++;return}
+   track.score=scoreDynamicTrack(track,item.query,weights,profile);
+   track.bucket=item.query.bucket||'core';
+   track.reason=buildTrackReason(track,item.query);
+   if(oldSeen.has(track.id))track.score-=2.5;
+   const previous=dedup.get(track.id);
+   if(!previous||track.score>previous.score)dedup.set(track.id,track);
   });
   const ranked=[...dedup.values()].sort((a,b)=>b.score-a.score);
-  const countsByUploader={};const diverse=[];
-  for(const t of ranked){
-   const key=cleanText(t.uploader||t.artist)||t.id;
-   if((countsByUploader[key]||0)>=3)continue;
-   countsByUploader[key]=(countsByUploader[key]||0)+1;
-   diverse.push(t);
+  const perUploader={};
+  const diverse=[];
+  for(const track of ranked){
+   const key=cleanText(track.uploader||track.artist)||track.id;
+   const maximum=track.bucket==='core'?3:2;
+   if((perUploader[key]||0)>=maximum)continue;
+   perUploader[key]=(perUploader[key]||0)+1;
+   diverse.push(track);
   }
-  if(!diverse.length)throw new Error('SoundCloud вернул результаты, но все они уже есть в лайках или не прошли проверку.');
+  if(!diverse.length){
+   throw new Error('Каталог вернул '+stats.received+' треков, но после фильтрации не осталось новых. Уже в лайках/находках: '+stats.owned+', скрыто фильтром: '+stats.unsafe+', ранее оценено: '+stats.feedback+'.');
+  }
   feed=diverse.slice(0,80);
-  feedUpdated=Date.now();visibleFeedCount=12;save();
-  $('feedStatus').textContent='SoundCloud: найдено '+feed.length+' новых треков · '+new Date(feedUpdated).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'});
+  feedUpdated=Date.now();
+  visibleFeedCount=12;
+  save();
+  $('feedStatus').textContent='Найдено '+feed.length+' новых кандидатов · '+new Date(feedUpdated).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'});
  }catch(error){
-  $('feedStatus').textContent=feed.length?'Не удалось обновить ленту: '+(error?.message||'ошибка')+'. Показываю предыдущие SoundCloud-рекомендации.':(error?.message||'Поиск SoundCloud не удался.');
+  $('feedStatus').textContent=feed.length
+   ?'Не удалось обновить каталог. Показываю предыдущую подборку: '+(error?.message||'ошибка сети')
+   :(error?.message||'Не удалось получить рекомендации. Проверь соединение и попробуй ещё раз.');
  }finally{
-  feedLoading=false;renderRecommendations();
+  feedLoading=false;
+  renderRecommendations();
  }
 }
 function renderRecommendations(){
