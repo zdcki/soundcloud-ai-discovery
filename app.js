@@ -82,13 +82,14 @@ function getStationCandidates(){
  const counts=wordCount(),features=markerDefs.filter(m=>m.id!=='opium'),seen=new Set();
  return tracks.map((track,index)=>{
   const stationUrl=stationUrlForTrack(track);
-  if(!stationUrl||!isSafeStationSeed(track))return null;
+  const trackUrl=safeSoundCloudUrl(track.url);
+  if(!stationUrl||!trackUrl||!isSafeStationSeed(track))return null;
   const id=String(track.trackId);
   if(seen.has(id))return null;
   seen.add(id);
   const hits=features.filter(m=>m.re.test(track.title));
   const score=hits.reduce((sum,m)=>sum+Math.min(7,1.5+(counts[m.id]||1)*0.45),0);
-  return {id,title:track.title,uploader:track.uploader||'',stationUrl,score,index,hits:hits.map(m=>m.label)};
+  return {id,title:track.title,uploader:track.uploader||'',stationUrl,trackUrl,score,index,hits:hits.map(m=>m.label)};
  }).filter(Boolean).sort((a,b)=>b.score-a.score||a.index-b.index);
 }
 function getVisibleStations(all){
@@ -104,15 +105,18 @@ function getVisibleStations(all){
  if(chosen.length<count)for(const item of rotated){if(ids.has(item.id))continue;chosen.push(item);ids.add(item.id);if(chosen.length>=count)break}
  return chosen;
 }
-function stationWidgetUrl(stationUrl){
- const params=new URLSearchParams({url:stationUrl,color:'ff784f',auto_play:'false',hide_related:'true',show_comments:'false',show_user:'true',show_reposts:'false',show_artwork:'true',visual:'true',sharing:'true',download:'false'});
+function stationWidgetUrl(trackId){
+ const trackResource='https://api.soundcloud.com/tracks/'+encodeURIComponent(String(trackId));
+ const params=new URLSearchParams({url:trackResource,color:'ff784f',auto_play:'false',hide_related:'true',show_comments:'false',show_user:'true',show_reposts:'false',show_artwork:'true',visual:'true',sharing:'true',download:'false'});
  return 'https://w.soundcloud.com/player/?'+params.toString();
 }
 function updateStationControls(){
- const play=$('stationPlayPause'),prev=$('stationPrev'),next=$('stationNext');
+ const play=$('stationPlayPause');
+ const canSwitch=getStationCandidates().length>1;
  if(play){play.disabled=!stationWidgetReady;play.textContent=stationPlaying?'Пауза':'Воспроизвести'}
- if(prev)prev.disabled=!stationWidgetReady;
- if(next)next.disabled=!stationWidgetReady;
+ const prev=$('stationPrev'),next=$('stationNext');
+ if(prev)prev.disabled=!canSwitch;
+ if(next)next.disabled=!canSwitch;
 }
 function updateStationNowPlaying(){
  if(!stationWidget||!stationWidgetReady)return;
@@ -134,27 +138,34 @@ function bindStationWidget(){
   stationWidget=window.SC.Widget(iframe);
   stationWidget.bind(window.SC.Widget.Events.READY,()=>{
    stationWidgetReady=true;updateStationControls();updateStationNowPlaying();
-   $('stationStatus').textContent='Плеер SoundCloud готов.';
-   try{stationWidget.getSounds(sounds=>{if(!Array.isArray(sounds)||!sounds.length)$('stationStatus').textContent='SoundCloud не вернул треки этой станции для встроенного плеера. Попробуй открыть её в приложении.'})}catch{}
+   $('stationStatus').textContent='Встроенный плеер SoundCloud готов.';
   });
   stationWidget.bind(window.SC.Widget.Events.PLAY,()=>{stationPlaying=true;updateStationControls();updateStationNowPlaying()});
   stationWidget.bind(window.SC.Widget.Events.PAUSE,()=>{stationPlaying=false;updateStationControls()});
   stationWidget.bind(window.SC.Widget.Events.FINISH,()=>{stationPlaying=false;updateStationControls()});
-  stationWidget.bind(window.SC.Widget.Events.ERROR,()=>{$('stationStatus').textContent='SoundCloud не смог загрузить эту станцию. Открой её в приложении.'});
+  stationWidget.bind(window.SC.Widget.Events.ERROR,()=>{$('stationStatus').textContent='SoundCloud не смог загрузить этот трек. Открой его напрямую или выбери другой лайк.'});
  }catch{
   stationWidget=null;stationWidgetReady=false;updateStationControls();
   $('stationStatus').textContent='Не удалось подключить управление плеером.';
  }
 }
 function selectStation(id){activeStationId=id;save();renderRecommendations()}
+function moveStation(direction){
+ const all=getStationCandidates();
+ if(all.length<2)return;
+ let index=all.findIndex(item=>item.id===activeStationId);
+ if(index<0)index=0;
+ const next=all[(index+direction+all.length)%all.length];
+ activeStationId=next.id;save();renderRecommendations();
+}
 function renderRecommendations(){
  const count=$('recommendationCount'),list=$('recommendationList');
  if(!count||!list)return;
  if(!tracks.length){
   count.textContent='НУЖЕН ИМПОРТ';
   $('stationPlayerHost').innerHTML='<div class="empty">Импортируй лайки SoundCloud, чтобы собрать радиостанции.</div>';
-  $('stationNowTitle').textContent='Станция пока не выбрана';$('stationNowMeta').textContent='';
-  $('stationOpenLink').hidden=true;list.innerHTML='<div class="empty">Здесь появятся станции на основе твоих лайков.</div>';
+  $('stationNowTitle').textContent='Трек пока не выбран';$('stationNowMeta').textContent='';
+  $('stationOpenLink').hidden=true;$('stationTrackLink').hidden=true;list.innerHTML='<div class="empty">Здесь появятся станции на основе твоих лайков.</div>';
   $('stationStatus').textContent='Жду импорт библиотеки.';return;
  }
  const all=getStationCandidates(),visible=getVisibleStations(all);
@@ -162,7 +173,7 @@ function renderRecommendations(){
  if(!all.length){
   $('stationPlayerHost').innerHTML='<div class="empty">В импорте не нашлось треков с числовым SoundCloud ID. Для этих станций нужен полный экспорт с полем id.</div>';
   $('stationNowTitle').textContent='Нет доступных отправных треков';$('stationNowMeta').textContent='';
-  $('stationOpenLink').hidden=true;list.innerHTML='<div class="empty">Проверь, что импортирован полный экспорт SoundCloud.</div>';
+  $('stationOpenLink').hidden=true;$('stationTrackLink').hidden=true;list.innerHTML='<div class="empty">Проверь, что импортирован полный экспорт SoundCloud.</div>';
   $('stationStatus').textContent='Нет подходящих треков для запуска станции.';return;
  }
  let selected=all.find(item=>item.id===activeStationId);
@@ -171,13 +182,14 @@ function renderRecommendations(){
   localStorage.setItem(ACTIVE_STATION_KEY,JSON.stringify(activeStationId));
  }
  $('stationNowTitle').textContent=selected.title;
- $('stationNowMeta').textContent='Радиостанция SoundCloud от твоего лайка'+(selected.uploader?' · аккаунт загрузчика: '+selected.uploader:'');
+ $('stationNowMeta').textContent='Исходный трек из твоих лайков'+(selected.uploader?' · аккаунт: '+selected.uploader:'');
  $('stationOpenLink').href=selected.stationUrl;$('stationOpenLink').hidden=false;
+ $('stationTrackLink').href=selected.trackUrl;$('stationTrackLink').hidden=false;
  const currentFrame=$('stationPlayerFrame');
  if(!currentFrame||currentFrame.dataset.stationId!==selected.id){
-  const src=stationWidgetUrl(selected.stationUrl);
-  $('stationPlayerHost').innerHTML='<iframe id="stationPlayerFrame" data-station-id="'+esc(selected.id)+'" title="Радиостанция SoundCloud: '+esc(selected.title)+'" loading="eager" scrolling="no" frameborder="0" allow="autoplay" src="'+esc(src)+'"></iframe>';
-  $('stationStatus').textContent='Загружаю радиостанцию SoundCloud…';
+  const src=stationWidgetUrl(selected.id);
+  $('stationPlayerHost').innerHTML='<iframe id="stationPlayerFrame" data-station-id="'+esc(selected.id)+'" title="Плеер SoundCloud: '+esc(selected.title)+'" loading="eager" scrolling="no" frameborder="0" allow="autoplay" src="'+esc(src)+'"></iframe>';
+  $('stationStatus').textContent='Загружаю исходный трек в плеер SoundCloud…';
   requestAnimationFrame(bindStationWidget);
  }else $('stationStatus').textContent=stationWidgetReady?'Плеер SoundCloud готов.':'Станция выбрана.';
  list.innerHTML=visible.map((item,index)=>{
@@ -206,8 +218,8 @@ function renderFound(){
 }
 function render(){renderProfile();renderRecommendations();renderTracks();renderFound()}
 $('shuffleStations').addEventListener('click',rotateStations);
-$('stationPrev').addEventListener('click',()=>{if(stationWidgetReady&&stationWidget)stationWidget.prev()});
-$('stationNext').addEventListener('click',()=>{if(stationWidgetReady&&stationWidget)stationWidget.next()});
+$('stationPrev').addEventListener('click',()=>moveStation(-1));
+$('stationNext').addEventListener('click',()=>moveStation(1));
 $('stationPlayPause').addEventListener('click',()=>{if(stationWidgetReady&&stationWidget)stationWidget.toggle()});
 $('fileInput').addEventListener('change',async e=>{
  const file=e.target.files[0];if(!file)return;

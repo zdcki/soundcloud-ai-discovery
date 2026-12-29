@@ -5,15 +5,15 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#101014">
 <meta name="description" content="Личный музыкальный радар для исследования вкуса и поиска новой музыки">
-<link rel="manifest" href="./manifest.webmanifest?v=0.7.0">
+<link rel="manifest" href="./manifest.webmanifest?v=0.7.1">
 <link rel="icon" href="./icons/icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="./styles.css?v=0.7.0">
+<link rel="stylesheet" href="./styles.css?v=0.7.1">
 <title>Sound Radar</title>
 </head>
 <body>
 <header class="top">
   <a class="brand" href="./"><span class="orb">◉</span><span><b>SOUND RADAR</b><small>PERSONAL DISCOVERY</small></span></a>
-  <span class="version">BETA 0.7.0</span>
+  <span class="version">BETA 0.7.1</span>
 </header>
 <main>
 <section class="hero">
@@ -40,19 +40,22 @@
   <div class="station-current">
     <div class="station-current-head">
       <div><span class="station-kicker">СЕЙЧАС В ПЛЕЕРЕ</span><div id="stationNowTitle" class="station-now-title">Станция пока не выбрана</div><div id="stationNowMeta" class="station-now-meta"></div></div>
-      <a id="stationOpenLink" class="station-open" target="_blank" rel="noopener" hidden>Открыть радио в SoundCloud ↗</a>
+      <div class="station-links">
+        <a id="stationOpenLink" class="station-open" target="_blank" rel="noopener" hidden>Открыть радио в SoundCloud ↗</a>
+        <a id="stationTrackLink" class="station-open" target="_blank" rel="noopener" hidden>Открыть исходный трек ↗</a>
+      </div>
     </div>
     <div id="stationPlayerHost" class="station-player"><div class="empty">Импортируй лайки, чтобы запустить первую радиостанцию.</div></div>
     <div class="station-controls">
-      <button id="stationPrev" type="button" disabled>Предыдущий</button>
+      <button id="stationPrev" type="button" disabled>Предыдущий лайк</button>
       <button id="stationPlayPause" type="button" disabled>Воспроизвести</button>
-      <button id="stationNext" type="button" disabled>Следующий</button>
+      <button id="stationNext" type="button" disabled>Следующий лайк</button>
     </div>
   </div>
   <div class="feed-toolbar"><button id="shuffleStations" type="button">Другие отправные треки ↻</button><span id="stationStatus" class="status" aria-live="polite">Жду импорт библиотеки.</span></div>
   <div id="recommendationList" class="station-list"><div class="empty">Сначала импортируй лайки SoundCloud.</div></div>
-  <p class="note">Здесь нет поиска по тексту и ручной вставки ссылок. Станции создаются из ID твоих треков и открываются в официальном плеере SoundCloud.</p>
-  <p class="note">Если конкретную станцию нельзя встроить, её можно открыть в приложении SoundCloud.</p>
+  <p class="note">Встроенный плеер проигрывает сам исходный трек из твоих лайков. Чтобы запустить непрерывное радио с похожими композициями, нажми «Открыть радио в SoundCloud».</p>
+  <p class="note">Системная радиостанция и встроенный трек-плеер используются отдельно: SoundCloud не принимает системные станции как адрес для своего Widget.</p>
 </section>
 <section class="panel">
   <div class="section-head"><div><span class="num">03</span><h2>Музыкальный профиль</h2></div><button id="analyzeBtn" class="textbtn">Пересчитать ↗</button></div>
@@ -91,8 +94,8 @@
   <div id="foundList" class="track-list"><div class="empty">Пока нет сохранённых находок.</div></div>
 </section>
 </main>
-<footer>SOUND RADAR · SOUNDCLOUD RADIO · V0.7.0</footer>
+<footer>SOUND RADAR · SOUNDCLOUD RADIO · V0.7.1</footer>
 <script src="https://w.soundcloud.com/player/api.js"></script>
-<script src="./app.js?v=0.7.0"></script>
+<script src="./app.js?v=0.7.1"></script>
 </body>
 </html>
