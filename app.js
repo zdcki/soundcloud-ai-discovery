@@ -11,7 +11,11 @@ let mode=readStore(MODE_KEY,'balanced');
 let feed=readStore(FEED_KEY,[]);
 let feedUpdated=Number(localStorage.getItem(FEED_TIME_KEY)||0);
 let feedPage=Number(localStorage.getItem(FEED_PAGE_KEY)||0);
-let feedback=readStore(FEEDBACK_KEY,{});\nlet scLinks=readStore(SC_LINKS_KEY,{});\nlet scEditorId='';\nlet scResolvingId='';\nlet scLinkErrors={};
+let feedback=readStore(FEEDBACK_KEY,{});
+let scLinks=readStore(SC_LINKS_KEY,{});
+let scEditorId='';
+let scResolvingId='';
+let scLinkErrors={};
 let feedLoading=false;
 let visibleFeedCount=12;
 const markerDefs=[
@@ -439,4 +443,4 @@ document.addEventListener('click',e=>{
  if(target.dataset.foundRemove!==undefined){found.splice(Number(target.dataset.foundRemove),1);save();renderFound();renderProfile()}
 });
 save();render();autoRefreshFeed();
-if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js?v=0.6.0').catch(()=>{}));
+if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js?v=0.6.1').catch(()=>{}));
