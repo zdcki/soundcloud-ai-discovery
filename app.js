@@ -1,6 +1,6 @@
 const $=id=>document.getElementById(id);
 const TRACK_KEY='radar-tracks',FOUND_KEY='radar-found',VOTE_KEY='radar-query-votes',MODE_KEY='radar-mode';
-const FEED_KEY='radar-dynamic-feed-v4',FEED_TIME_KEY='radar-dynamic-feed-time-v4',FEEDBACK_KEY='radar-dynamic-feedback-v1',FEED_PAGE_KEY='radar-dynamic-feed-page-v4',SC_MATCH_KEY='radar-soundcloud-matches-v3';
+const FEED_KEY='radar-dynamic-feed-v5',FEED_TIME_KEY='radar-dynamic-feed-time-v5',FEEDBACK_KEY='radar-dynamic-feedback-v1',FEED_PAGE_KEY='radar-dynamic-feed-page-v5',SC_MATCH_KEY='radar-soundcloud-matches-v4';
 const esc=value=>String(value??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
 function readStore(key,fallback){try{const v=JSON.parse(localStorage.getItem(key)||'null');return v??fallback}catch{return fallback}}
 function listify(value){
@@ -46,7 +46,6 @@ const markerDefs=[
 {id:'mylancore',label:'Mylancore',re:/mylancore/i},
 {id:'slowed',label:'Slowed',re:/slowed/i},
 {id:'hoodtrap',label:'Hoodtrap',re:/hoodtrap/i},
-{id:'opium',label:'Мрачный remix-тег',re:/opium/i},
 {id:'jerk',label:'Jerk',re:/\bjerk\b/i},
 {id:'melancore',label:'Melancore',re:/melancore/i},
 {id:'cover',label:'Cover',re:/\bcover\b/i},
@@ -376,6 +375,8 @@ async function audiusSearchTracks(query,offset){
  }
 }
 
+const BLOCKED_DISCOVERY_TERMS=new Set(['opium','weed','marijuana','cannabis','cocaine','heroin','fentanyl','meth','methamphetamine','xanax','percocet','oxy','lean','alcohol','vodka','beer','wine','tobacco','nicotine','vape','cigarette','pills','drug','drugs','gun','guns','pistol','rifle','knife','suicide','self','harm']);
+function isAllowedDiscoveryQuery(value){const words=cleanText(value).split(' ');return words.length>0&&words.every(word=>word&&!BLOCKED_DISCOVERY_TERMS.has(word))}
 const TASTE_STOP_WORDS=new Set([
  'the','and','for','with','from','into','this','that','you','your','are','was','not','but','feat','ft','prod','by',
  'official','audio','video','lyrics','lyric','free','download','original','track','soundcloud','music','version',
@@ -385,7 +386,7 @@ const TASTE_STOP_WORDS=new Set([
 function tasteProfile(){
  const terms={},tags={},genres={},moods={},negative={};
  const add=(map,value,weight=1)=>{
-  const words=cleanText(value).split(' ').filter(x=>x.length>=3&&!TASTE_STOP_WORDS.has(x)&&!(/^\d+$/.test(x)));
+  const words=cleanText(value).split(' ').filter(x=>x.length>=3&&!TASTE_STOP_WORDS.has(x)&&!BLOCKED_DISCOVERY_TERMS.has(x)&&!(/^\d+$/.test(x)));
   new Set(words).forEach(word=>map[word]=(map[word]||0)+weight);
  };
  tracks.forEach(t=>{
@@ -420,7 +421,7 @@ function getDiscoveryQueries(){
  const queries=[];
  const add=(q,bucket,label)=>{
   const query=String(q||'').trim();
-  if(query&&!queries.some(x=>x.query.toLowerCase()===query.toLowerCase()))queries.push({query,bucket,label});
+  if(isAllowedDiscoveryQuery(query)&&!queries.some(x=>x.query.toLowerCase()===query.toLowerCase()))queries.push({query,bucket,label});
  };
  const explicit=[
   {id:'mylancore',query:'mylancore',label:'Mylancore'},
@@ -428,9 +429,6 @@ function getDiscoveryQueries(){
   {id:'melancore',query:'melancore',label:'Melancore'},
   {id:'slowed',query:'slowed alternative rap',label:'Slowed / atmospheric'},
   {id:'jerk',query:'jerk rap',label:'Jerk'},
-  {id:'remix',query:'underground rap remix flip',label:'Remix / flip'},
-  {id:'cover',query:'alternative rap cover',label:'Cover versions'},
-  {id:'mashup',query:'alternative rap mashup',label:'Mashups'},
   {id:'alt',query:'alternative hip hop',label:'Alternative hip-hop'},
   {id:'cloud',query:'cloud rap',label:'Cloud rap'}
  ];
@@ -567,7 +565,7 @@ function renderRecommendations(){
    ?'<div class="sc-player"><iframe title="SoundCloud: '+esc(match.title||t.title)+'" loading="lazy" scrolling="no" frameborder="0" allow="autoplay" src="'+esc(match.embedSrc)+'"></iframe><div class="sc-player-tools"><span>Найдено в SoundCloud</span><a target="_blank" rel="noopener" href="'+esc(match.url)+'">Открыть трек ↗</a></div></div>'
    :'<div class="sc-connect-trigger"><button type="button" data-sc-resolve="'+esc(id)+'" '+(busy?'disabled':'')+'>'+(busy?'Ищу трек и подключаю плеер…':'Слушать здесь · найти в SoundCloud')+'</button>'+(scErrors[id]?'<p class="sc-error" role="status">'+esc(scErrors[id])+'</p>':'')+'</div>';
   const uploader=t.uploader||t.artist||'не указан';
-  return '<article class="dynamic-rec"><div class="dynamic-rec-art">'+image+'</div><div class="dynamic-rec-main"><div class="rec-tag">'+category+'</div><div class="rec-title">'+esc(t.title)+'</div><div class="rec-artist">Аккаунт загрузчика: '+esc(uploader)+'</div><div class="rec-meta">'+esc(tags||t.reason)+'</div><p class="rec-reason">'+esc(t.reason)+'</p><div class="rec-actions"><a class="rec-open" target="_blank" rel="noopener" href="'+esc(soundcloud)+'">Открыть поиск SoundCloud ↗</a><a class="rec-browser" target="_blank" rel="noopener" href="'+esc(browserSearch)+'">Поиск через браузер ↗</a></div>'+player+'<div class="rec-feedback"><button data-feed-vote="'+esc(id)+'" data-value="like">Зашло</button><button data-feed-vote="'+esc(id)+'" data-value="okay" class="rec-secondary">Норм</button><button data-feed-vote="'+esc(id)+'" data-value="dislike" class="rec-secondary">Не моё</button><button data-feed-vote="'+esc(id)+'" data-value="heard" class="rec-secondary">Уже слышал</button><button data-feed-vote="'+esc(id)+'" data-value="later" class="rec-secondary">На потом</button></div></div></article>';
+  return '<article class="dynamic-rec"><div class="dynamic-rec-art">'+image+'</div><div class="dynamic-rec-main"><div class="rec-tag">'+category+'</div><div class="rec-title">'+esc(t.title)+'</div><div class="rec-artist">Аккаунт загрузчика: '+esc(uploader)+'</div><div class="rec-meta">'+esc(tags||t.reason)+'</div><p class="rec-reason">'+esc(t.reason)+'</p><div class="rec-actions"><a class="rec-open" target="_blank" rel="noopener" href="'+esc(soundcloud)+'">'+soundcloudLabel+'</a><a class="rec-browser" target="_blank" rel="noopener" href="'+esc(browserSearch)+'">Поиск через браузер ↗</a></div>'+player+'<div class="rec-feedback"><button data-feed-vote="'+esc(id)+'" data-value="like">Зашло</button><button data-feed-vote="'+esc(id)+'" data-value="okay" class="rec-secondary">Норм</button><button data-feed-vote="'+esc(id)+'" data-value="dislike" class="rec-secondary">Не моё</button><button data-feed-vote="'+esc(id)+'" data-value="heard" class="rec-secondary">Уже слышал</button><button data-feed-vote="'+esc(id)+'" data-value="later" class="rec-secondary">На потом</button></div></div></article>';
  }).join(''):'<div class="empty">'+(feedLoading?'Подбираю свежие треки…':'Пока всё просмотрено. Обнови ленту, чтобы найти новые композиции.')+'</div>';
  $('showMoreFeed').hidden=filtered.length<=visibleFeedCount;
 }
