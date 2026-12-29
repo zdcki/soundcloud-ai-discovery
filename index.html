@@ -5,21 +5,21 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#101014">
 <meta name="description" content="Личный музыкальный радар для исследования вкуса и поиска новой музыки">
-<link rel="manifest" href="./manifest.webmanifest?v=0.7.1">
+<link rel="manifest" href="./manifest.webmanifest?v=0.8.0">
 <link rel="icon" href="./icons/icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="./styles.css?v=0.7.1">
+<link rel="stylesheet" href="./styles.css?v=0.8.0">
 <title>Sound Radar</title>
 </head>
 <body>
 <header class="top">
   <a class="brand" href="./"><span class="orb">◉</span><span><b>SOUND RADAR</b><small>PERSONAL DISCOVERY</small></span></a>
-  <span class="version">BETA 0.7.1</span>
+  <span class="version">BETA 0.8.0</span>
 </header>
 <main>
 <section class="hero">
   <p class="eyebrow">DISCOVERY SYSTEM / 003</p>
   <h1>Не похожее.<br><em>А твоё.</em></h1>
-  <p class="sub">Твои лайки становятся отправными точками для радиостанций SoundCloud. Запускай поток прямо здесь.</p>
+  <p class="sub">Приложение анализирует твои лайки и использует рекомендации самого SoundCloud. Без случайных каталогов и лишних сервисов.</p>
 </section>
 <section class="panel">
   <div class="section-head"><div><span class="num">01</span><h2>Твоя библиотека</h2></div><span id="trackCount" class="count">0 ТРЕКОВ</span></div>
@@ -35,27 +35,23 @@
   </div>
 </section>
 <section class="panel">
-  <div class="section-head"><div><span class="num">02</span><h2>Радио по твоим лайкам</h2></div><span id="recommendationCount" class="count">0 СТАНЦИЙ</span></div>
-  <p class="muted">Выбирай один из своих лайков как отправную точку. SoundCloud сам подбирает похожие треки в радиостанции.</p>
-  <div class="station-current">
-    <div class="station-current-head">
-      <div><span class="station-kicker">СЕЙЧАС В ПЛЕЕРЕ</span><div id="stationNowTitle" class="station-now-title">Станция пока не выбрана</div><div id="stationNowMeta" class="station-now-meta"></div></div>
-      <div class="station-links">
-        <a id="stationOpenLink" class="station-open" target="_blank" rel="noopener" hidden>Открыть радио в SoundCloud ↗</a>
-        <a id="stationTrackLink" class="station-open" target="_blank" rel="noopener" hidden>Открыть исходный трек ↗</a>
-      </div>
+  <div class="section-head"><div><span class="num">02</span><h2>Рекомендации</h2></div><span id="recommendationCount" class="count">0 ОТПРАВНЫХ ЛАЙКОВ</span></div>
+  <p class="muted">Выбери один из своих лайков. SoundCloud покажет похожие композиции прямо в плеере после прослушивания исходного трека.</p>
+  <div class="recommendation-current">
+    <div class="recommendation-current-head">
+      <div><span class="recommendation-kicker">ТЕКУЩИЙ ТРЕК</span><div id="recommendationNowTitle" class="recommendation-now-title">Сначала импортируй лайки</div><div id="recommendationNowMeta" class="recommendation-now-meta"></div></div>
+      <a id="recommendationOpenLink" class="recommendation-open" target="_blank" rel="noopener" hidden>Открыть трек в SoundCloud ↗</a>
     </div>
-    <div id="stationPlayerHost" class="station-player"><div class="empty">Импортируй лайки, чтобы запустить первую радиостанцию.</div></div>
-    <div class="station-controls">
-      <button id="stationPrev" type="button" disabled>Предыдущий лайк</button>
-      <button id="stationPlayPause" type="button" disabled>Воспроизвести</button>
-      <button id="stationNext" type="button" disabled>Следующий лайк</button>
+    <div id="recommendationPlayerHost" class="recommendation-player"><div class="empty">Импортируй лайки SoundCloud, чтобы начать подбор похожей музыки.</div></div>
+    <div class="recommendation-actions">
+      <button id="recommendationSaveCurrent" type="button" disabled>Сохранить находку</button>
+      <button id="recommendationLikeCurrent" type="button" disabled>Зашло</button>
+      <button id="recommendationSkipCurrent" type="button" disabled>Не моё</button>
     </div>
   </div>
-  <div class="feed-toolbar"><button id="shuffleStations" type="button">Другие отправные треки ↻</button><span id="stationStatus" class="status" aria-live="polite">Жду импорт библиотеки.</span></div>
-  <div id="recommendationList" class="station-list"><div class="empty">Сначала импортируй лайки SoundCloud.</div></div>
-  <p class="note">Встроенный плеер проигрывает сам исходный трек из твоих лайков. Чтобы запустить непрерывное радио с похожими композициями, нажми «Открыть радио в SoundCloud».</p>
-  <p class="note">Системная радиостанция и встроенный трек-плеер используются отдельно: SoundCloud не принимает системные станции как адрес для своего Widget.</p>
+  <div class="recommendation-toolbar"><span id="recommendationStatus" class="status" aria-live="polite">Жду импорт библиотеки.</span></div>
+  <div id="recommendationList" class="recommendation-seeds"><div class="empty">Сначала импортируй лайки SoundCloud.</div></div>
+  <p class="note">Здесь нет стороннего каталога: похожие треки подбирает сам SoundCloud. Выбранный лайк служит отправной точкой, а найденную композицию можно сохранить в приложении и оценить.</p>
 </section>
 <section class="panel">
   <div class="section-head"><div><span class="num">03</span><h2>Музыкальный профиль</h2></div><button id="analyzeBtn" class="textbtn">Пересчитать ↗</button></div>
@@ -94,8 +90,8 @@
   <div id="foundList" class="track-list"><div class="empty">Пока нет сохранённых находок.</div></div>
 </section>
 </main>
-<footer>SOUND RADAR · SOUNDCLOUD RADIO · V0.7.1</footer>
+<footer>SOUND RADAR · SOUNDCLOUD DISCOVERY · V0.8.0</footer>
 <script src="https://w.soundcloud.com/player/api.js"></script>
-<script src="./app.js?v=0.7.1"></script>
+<script src="./app.js?v=0.8.0"></script>
 </body>
 </html>
