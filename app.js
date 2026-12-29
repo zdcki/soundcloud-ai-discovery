@@ -1,9 +1,33 @@
 const $=id=>document.getElementById(id);
 const TRACK_KEY='radar-tracks',FOUND_KEY='radar-found',VOTE_KEY='radar-query-votes',MODE_KEY='radar-mode';
-const FEED_KEY='radar-dynamic-feed-v2',FEED_TIME_KEY='radar-dynamic-feed-time-v2',FEEDBACK_KEY='radar-dynamic-feedback-v1',FEED_PAGE_KEY='radar-dynamic-feed-page-v2',SC_MATCH_KEY='radar-soundcloud-matches-v1';
+const FEED_KEY='radar-dynamic-feed-v3',FEED_TIME_KEY='radar-dynamic-feed-time-v3',FEEDBACK_KEY='radar-dynamic-feedback-v1',FEED_PAGE_KEY='radar-dynamic-feed-page-v3',SC_MATCH_KEY='radar-soundcloud-matches-v2';
 const esc=value=>String(value??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
 function readStore(key,fallback){try{const v=JSON.parse(localStorage.getItem(key)||'null');return v??fallback}catch{return fallback}}
-function migrateTrack(t){return{title:String(t.title||t.track_title||t.name||''),uploader:String(t.uploader||t.artist||t.username||t.user?.username||''),credit:String(t.credit||t.credited_artist||''),url:String(t.url||t.permalink_url||''),trackId:String(t.trackId||t.track_id||''),rating:t.rating||''}}
+function listify(value){
+ if(Array.isArray(value))return value.map(x=>String(x).trim()).filter(Boolean);
+ if(typeof value!=='string')return [];
+ const raw=value.trim();
+ if(!raw)return [];
+ if(raw.startsWith('[')){
+  try{const parsed=JSON.parse(raw);if(Array.isArray(parsed))return parsed.map(x=>String(x).trim()).filter(Boolean)}catch{}
+ }
+ return raw.split(/[;,|]/).map(x=>x.trim()).filter(Boolean);
+}
+function migrateTrack(t){
+ const tags=listify(t.tags||t.tag_list||t.track?.tags||t.track?.tag_list);
+ return{
+  title:String(t.title||t.track_title||t.name||''),
+  uploader:String(t.uploader||t.artist||t.username||t.user?.username||''),
+  credit:String(t.credit||t.credited_artist||''),
+  url:String(t.url||t.permalink_url||''),
+  trackId:String(t.trackId||t.track_id||''),
+  genre:String(t.genre||t.track?.genre||''),
+  mood:String(t.mood||t.track?.mood||''),
+  tags,
+  description:String(t.description||t.track?.description||''),
+  rating:t.rating||''
+ };
+}
 let tracks=readStore(TRACK_KEY,[]).map(migrateTrack).filter(t=>t.title||t.uploader);
 let found=readStore(FOUND_KEY,[]);
 let votes=readStore(VOTE_KEY,{});
@@ -38,7 +62,7 @@ function parseCSV(input){
 }
 function normaliseRows(data){
  if(!Array.isArray(data))data=data.collection||data.tracks||data.likes||data.items||data.data||[];
- return data.map(x=>migrateTrack({title:x.title||x.track_title||x.name||x.track?.title||'',uploader:x.uploader||x.artist||x.username||x.user?.username||x.track?.user?.username||'',credit:x.credited_artist||x.credit||'',url:x.permalink_url||x.url||x.track?.permalink_url||'',trackId:x.track_id||x.id||x.track?.id||''})).filter(t=>t.title||t.uploader);
+ return data.map(x=>migrateTrack({title:x.title||x.track_title||x.name||x.track?.title||'',uploader:x.uploader||x.artist||x.username||x.user?.username||x.track?.user?.username||'',credit:x.credited_artist||x.credit||'',url:x.permalink_url||x.url||x.track?.permalink_url||'',trackId:x.track_id||x.id||x.track?.id||'',genre:x.genre||x.track?.genre||'',mood:x.mood||x.track?.mood||'',tags:x.tags||x.tag_list||x.track?.tags||x.track?.tag_list||[],description:x.description||x.track?.description||''})).filter(t=>t.title||t.uploader);
 }
 function uniqueTracks(list){
  const seen=new Set(),out=[];
@@ -159,22 +183,19 @@ async function readSearchEnginePage(engine,title){
  const query='site:soundcloud.com "'+String(title||'').trim()+'"';
  const searchUrl=new URL(engine==='bing'?'https://www.bing.com/search':'https://www.google.com/search');
  searchUrl.searchParams.set('q',query);
- const readerUrl=new URL('https://r.jina.ai/');
- readerUrl.searchParams.set('url',searchUrl.toString());
+ const readerUrl='https://r.jina.ai/'+searchUrl.toString();
  const controller=new AbortController();
- const timeout=setTimeout(()=>controller.abort(),16000);
+ const timeout=setTimeout(()=>controller.abort(),22000);
  try{
-  const response=await fetch(readerUrl.toString(),{
-   method:'GET',
-   headers:{Accept:'application/json'},
-   cache:'no-store',
-   signal:controller.signal
-  });
+  const response=await fetch(readerUrl,{method:'GET',cache:'no-store',signal:controller.signal});
   if(!response.ok)throw new Error('Веб-поиск вернул HTTP '+response.status);
-  const payload=await response.json();
-  if(typeof payload.content==='string')return payload.content;
-  if(typeof payload.data?.content==='string')return payload.data.content;
-  return JSON.stringify(payload);
+  const raw=await response.text();
+  try{
+   const payload=JSON.parse(raw);
+   if(typeof payload.content==='string')return payload.content;
+   if(typeof payload.data?.content==='string')return payload.data.content;
+  }catch{}
+  return raw;
  }finally{
   clearTimeout(timeout);
  }
@@ -307,49 +328,118 @@ async function audiusSearchTracks(query,offset){
  }
 }
 
+const TASTE_STOP_WORDS=new Set([
+ 'the','and','for','with','from','into','this','that','you','your','are','was','not','but','feat','ft','prod','by',
+ 'official','audio','video','lyrics','lyric','free','download','original','track','soundcloud','music','version',
+ 'edit','mix','instrumental','intro','outro','remaster','remastered','reupload','full','slowed','remix','flip','cover','mashup',
+ 'https','www','com','featuring','prodby','beat','type','typebeat'
+]);
+function tasteProfile(){
+ const terms={},tags={},genres={},moods={},negative={};
+ const add=(map,value,weight=1)=>{
+  const words=cleanText(value).split(' ').filter(x=>x.length>=3&&!TASTE_STOP_WORDS.has(x)&&!(/^\d+$/.test(x)));
+  new Set(words).forEach(word=>map[word]=(map[word]||0)+weight);
+ };
+ tracks.forEach(t=>{
+  add(terms,t.title,1);
+  add(tags,t.tags,1.8);
+  add(genres,t.genre,2.4);
+  add(moods,t.mood,1.7);
+  markerDefs.forEach(marker=>{
+   if(marker.re.test([t.title,...(t.tags||[]),t.genre,t.mood].join(' ')))add(tags,marker.id,2.2);
+  });
+ });
+ Object.values(feedback).forEach(item=>{
+  const positive=item.value==='like'?2.8:item.value==='okay'?0.9:0;
+  const negativeWeight=item.value==='dislike'?2.6:0;
+  const fields=[...(item.tags||[]),item.genre,item.mood,item.title].filter(Boolean);
+  fields.forEach(value=>{
+   if(positive)add(tags,value,positive);
+   else if(negativeWeight)add(negative,value,negativeWeight);
+  });
+ });
+ Object.keys(terms).forEach(key=>{if(terms[key]<2)delete terms[key]});
+ return{terms,tags,genres,moods,negative};
+}
+function wordCount(){
+ const counts={};
+ markerDefs.forEach(m=>counts[m.id]=tracks.filter(t=>m.re.test([t.title,...(t.tags||[]),t.genre,t.mood].join(' '))).length);
+ return counts;
+}
 function getDiscoveryQueries(){
+ const profile=tasteProfile();
  const counts=wordCount();
  const queries=[];
- const add=(q,bucket,label)=>{if(q&&!queries.some(x=>x.query===q))queries.push({query:q,bucket,label})};
- const signalQueries=[
+ const add=(q,bucket,label)=>{
+  const query=String(q||'').trim();
+  if(query&&!queries.some(x=>x.query.toLowerCase()===query.toLowerCase()))queries.push({query,bucket,label});
+ };
+ const explicit=[
   {id:'mylancore',query:'mylancore',label:'Mylancore'},
   {id:'hoodtrap',query:'hoodtrap',label:'Hoodtrap'},
   {id:'melancore',query:'melancore',label:'Melancore'},
-  {id:'slowed',query:'slowed alternative hip hop',label:'Slowed / atmospheric'},
+  {id:'slowed',query:'slowed alternative rap',label:'Slowed / atmospheric'},
   {id:'jerk',query:'jerk rap',label:'Jerk'},
   {id:'remix',query:'underground rap remix flip',label:'Remix / flip'},
-  {id:'mashup',query:'underground rap mashup',label:'Mashup'},
   {id:'cover',query:'alternative rap cover',label:'Cover versions'},
+  {id:'mashup',query:'alternative rap mashup',label:'Mashups'},
   {id:'alt',query:'alternative hip hop',label:'Alternative hip-hop'},
-  {id:'cloud',query:'cloud rap underground',label:'Cloud rap'},
-  {id:'opium',query:'dark plugg underground rap',label:'Dark plugg'}
+  {id:'cloud',query:'cloud rap',label:'Cloud rap'}
  ];
- signalQueries
-  .filter(x=>counts[x.id]>0)
-  .sort((a,b)=>counts[b.id]-counts[a.id])
-  .slice(0,5)
-  .forEach(x=>add(x.query,'core',x.label));
- const positiveTerms={};
- Object.values(feedback).forEach(item=>{
-  if(item.value!=='like'&&item.value!=='okay')return;
-  [...(item.tags||[]),item.genre,item.mood].filter(Boolean).forEach(value=>{
-   const term=String(value).trim();
-   const key=cleanText(term);
-   if(key.length>=4&&!['hip hop','hip-hop','rap','unknown','other','alternative'].includes(key)){
-    if(!positiveTerms[key])positiveTerms[key]={term,count:0};
-    positiveTerms[key].count+=item.value==='like'?2:1;
-   }
-  });
- });
- Object.values(positiveTerms)
-  .sort((a,b)=>b.count-a.count)
-  .slice(0,2)
-  .forEach(x=>add(x.term+' underground rap','core','По твоим оценкам: '+x.term));
- add('underground alternative hip hop','core','Альтернативный андеграунд');
- add('experimental internet rap','adjacent','Экспериментальный интернет-рэп');
- add('melodic underground rap','adjacent','Мелодичный андеграунд');
+ explicit.filter(x=>counts[x.id]>0).sort((a,b)=>counts[b.id]-counts[a.id]).forEach(x=>add(x.query,'core',x.label));
+ Object.entries(profile.genres).sort((a,b)=>b[1]-a[1]).slice(0,3).forEach(([term])=>add(term,'core','Жанр из твоих лайков: '+term));
+ Object.entries(profile.tags).sort((a,b)=>b[1]-a[1]).slice(0,4).forEach(([term])=>add(term,'core','Тег из твоих лайков: '+term));
+ Object.entries(profile.terms).sort((a,b)=>b[1]-a[1]).slice(0,3).forEach(([term])=>add(term,'core','Повторяется в названиях лайков: '+term));
+ Object.entries(profile.moods).sort((a,b)=>b[1]-a[1]).slice(0,2).forEach(([term])=>add(term,'adjacent','Настроение из твоих лайков: '+term));
+ if(queries.length<2){
+  tracks.filter(t=>t.title).slice(0,Math.min(4,tracks.length)).forEach(t=>add(t.title,'core','Рядом с твоим лайком: '+t.title));
+ }
  return queries.slice(0,8);
 }
+function profileFeedbackWeights(){
+ const weights={tags:{},genres:{},moods:{},artists:{}};
+ Object.values(feedback).forEach(item=>{
+  const value=item.value;
+  const amount=value==='like'?3.2:value==='okay'?0.75:value==='dislike'?-3.8:0;
+  if(!amount)return;
+  (item.tags||[]).forEach(tag=>{const key=cleanText(tag);if(key)weights.tags[key]=(weights.tags[key]||0)+amount});
+  if(item.genre){const key=cleanText(item.genre);weights.genres[key]=(weights.genres[key]||0)+amount}
+  if(item.mood){const key=cleanText(item.mood);weights.moods[key]=(weights.moods[key]||0)+amount}
+  if(item.artist){const key=cleanText(item.artist);weights.artists[key]=(weights.artists[key]||0)+amount}
+ });
+ return weights;
+}
+function scoreDynamicTrack(t,query,weights,profile){
+ const searchable=cleanText([t.title,t.artist,t.genre,t.mood,...t.tags].join(' '));
+ const words=new Set(searchable.split(' '));
+ let score=query.bucket==='core'?8:query.bucket==='adjacent'?4:1;
+ const counts=wordCount();
+ SAFE_FEATURES.forEach(feature=>{
+  if(counts[feature.id]>0&&feature.re.test(searchable))score+=Math.min(5,1.8+counts[feature.id]*0.55);
+ });
+ Object.entries(profile.terms).forEach(([term,value])=>{if(words.has(term))score+=Math.min(4,value*0.75)});
+ Object.entries(profile.tags).forEach(([term,value])=>{if(words.has(term))score+=Math.min(5,value*0.8)});
+ Object.entries(profile.genres).forEach(([term,value])=>{if(cleanText(t.genre).includes(term)||words.has(term))score+=Math.min(5,value*0.9)});
+ Object.entries(profile.moods).forEach(([term,value])=>{if(cleanText(t.mood).includes(term)||words.has(term))score+=Math.min(3,value*0.8)});
+ Object.entries(weights.tags).forEach(([tag,value])=>{if(tag&&searchable.includes(tag))score+=value});
+ Object.entries(weights.genres).forEach(([genre,value])=>{if(genre&&cleanText(t.genre).includes(genre))score+=value});
+ Object.entries(weights.moods).forEach(([mood,value])=>{if(mood&&cleanText(t.mood).includes(mood))score+=value});
+ Object.entries(profile.negative).forEach(([term,value])=>{if(words.has(term))score-=Math.min(6,value)});
+ score+=weights.artists[cleanText(t.artist)]||0;
+ const date=Date.parse(t.releaseDate);
+ if(Number.isFinite(date)){const ageDays=(Date.now()-date)/86400000;if(ageDays>=0&&ageDays<45)score+=1.2;else if(ageDays<180)score+=0.5}
+ score+=Math.min(1.2,Math.log10(1+t.favorites)*0.25);
+ return score;
+}
+function buildTrackReason(t,query){
+ const all=cleanText([t.title,t.genre,t.mood,...t.tags].join(' '));
+ const hits=SAFE_FEATURES.filter(x=>wordCount()[x.id]>0&&x.re.test(all)).map(x=>x.label);
+ if(hits.length)return 'Совпали музыкальные маркеры из твоей библиотеки: '+hits.slice(0,3).join(', ')+'.';
+ if(query.label)return 'Подборка по сигналу из твоих лайков: '+query.label+'.';
+ if(query.bucket==='adjacent')return 'Смежное звучание по тегам и настроениям из твоей библиотеки.';
+ return 'Найден по повторяющимся признакам твоих лайков.';
+}
+
 function profileFeedbackWeights(){
  const weights={tags:{},genres:{},moods:{},artists:{}};
  Object.values(feedback).forEach(item=>{
@@ -399,13 +489,12 @@ async function refreshFeed(force=false){
   const data=await audiusSearchTracks(q.query,pageOffset);
   return data.map(t=>({raw:t,query:q}));
  });
- tasks.push(audiusGet('/tracks/trending/underground?limit=80&offset='+pageOffset).then(data=>data.map(t=>({raw:t,query:{bucket:'adjacent',label:'Underground trending'}}))));
- tasks.push(audiusGet('/tracks/trending?limit=60&time=week&offset='+pageOffset).then(data=>data.map(t=>({raw:t,query:{bucket:'try',label:'Свежие популярные релизы'}}))));
  try{
   const results=await Promise.allSettled(tasks);
   const items=results.filter(r=>r.status==='fulfilled').flatMap(r=>r.value);
   if(!items.length)throw new Error('Музыкальный каталог не вернул треки');
   const weights=profileFeedbackWeights();
+  const profile=tasteProfile();
   const oldSeen=new Set(feed.map(t=>t.id));
   const owned=new Set(tracks.map(t=>cleanText(t.title)).filter(Boolean));
   const stats={received:items.length,noId:0,noTitle:0,noUrl:0,unsafe:0,owned:0,feedback:0};
@@ -421,7 +510,7 @@ async function refreshFeed(force=false){
    if(tracks.some(x=>cleanText(x.title)===titleKey&&artistKey&&cleanText(x.uploader)===artistKey)){stats.owned++;return}
    if(Object.values(feedback).some(f=>f.trackId===t.id&&['dislike','heard'].includes(f.value))){stats.feedback++;return}
    const q=item.query;
-   t.score=scoreDynamicTrack(t,q,weights);
+   t.score=scoreDynamicTrack(t,q,weights,profile);
    t.bucket=q.bucket;
    t.reason=buildTrackReason(t,q);
    if(oldSeen.has(t.id))t.score-=2.5;
@@ -470,7 +559,7 @@ function renderRecommendations(){
    ?'<div class="sc-player"><iframe title="SoundCloud: '+esc(match.title||t.title)+'" loading="lazy" scrolling="no" frameborder="0" allow="autoplay" src="'+esc(match.embedSrc)+'"></iframe><div class="sc-player-tools"><span>Найдено в SoundCloud</span><a target="_blank" rel="noopener" href="'+esc(match.url)+'">Открыть трек ↗</a></div></div>'
    :'<div class="sc-connect-trigger"><button type="button" data-sc-resolve="'+esc(id)+'" '+(busy?'disabled':'')+'>'+(busy?'Ищу трек и подключаю плеер…':'Слушать здесь · найти в SoundCloud')+'</button>'+(scErrors[id]?'<p class="sc-error" role="status">'+esc(scErrors[id])+'</p>':'')+'</div>';
   const uploader=t.uploader||t.artist||'не указан';
-  return '<article class="dynamic-rec"><div class="dynamic-rec-art">'+image+'</div><div class="dynamic-rec-main"><div class="rec-tag">'+category+'</div><div class="rec-title">'+esc(t.title)+'</div><div class="rec-artist">Аккаунт автора: '+esc(uploader)+'</div><div class="rec-meta">'+esc(tags||t.reason)+'</div><p class="rec-reason">'+esc(t.reason)+'</p><div class="rec-actions"><a class="rec-open" target="_blank" rel="noopener" href="'+esc(soundcloud)+'">Открыть поиск SoundCloud ↗</a><a class="rec-browser" target="_blank" rel="noopener" href="'+esc(browserSearch)+'">Поиск через браузер ↗</a></div>'+player+'<div class="rec-feedback"><button data-feed-vote="'+esc(id)+'" data-value="like">Зашло</button><button data-feed-vote="'+esc(id)+'" data-value="okay" class="rec-secondary">Норм</button><button data-feed-vote="'+esc(id)+'" data-value="dislike" class="rec-secondary">Не моё</button><button data-feed-vote="'+esc(id)+'" data-value="heard" class="rec-secondary">Уже слышал</button><button data-feed-vote="'+esc(id)+'" data-value="later" class="rec-secondary">На потом</button></div></div></article>';
+  return '<article class="dynamic-rec"><div class="dynamic-rec-art">'+image+'</div><div class="dynamic-rec-main"><div class="rec-tag">'+category+'</div><div class="rec-title">'+esc(t.title)+'</div><div class="rec-artist">Аккаунт загрузчика: '+esc(uploader)+'</div><div class="rec-meta">'+esc(tags||t.reason)+'</div><p class="rec-reason">'+esc(t.reason)+'</p><div class="rec-actions"><a class="rec-open" target="_blank" rel="noopener" href="'+esc(soundcloud)+'">Открыть поиск SoundCloud ↗</a><a class="rec-browser" target="_blank" rel="noopener" href="'+esc(browserSearch)+'">Поиск через браузер ↗</a></div>'+player+'<div class="rec-feedback"><button data-feed-vote="'+esc(id)+'" data-value="like">Зашло</button><button data-feed-vote="'+esc(id)+'" data-value="okay" class="rec-secondary">Норм</button><button data-feed-vote="'+esc(id)+'" data-value="dislike" class="rec-secondary">Не моё</button><button data-feed-vote="'+esc(id)+'" data-value="heard" class="rec-secondary">Уже слышал</button><button data-feed-vote="'+esc(id)+'" data-value="later" class="rec-secondary">На потом</button></div></div></article>';
  }).join(''):'<div class="empty">'+(feedLoading?'Подбираю свежие треки…':'Пока всё просмотрено. Обнови ленту, чтобы найти новые композиции.')+'</div>';
  $('showMoreFeed').hidden=filtered.length<=visibleFeedCount;
 }
