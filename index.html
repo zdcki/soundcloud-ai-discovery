@@ -5,21 +5,21 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#101014">
 <meta name="description" content="Личный музыкальный радар для исследования вкуса и поиска новой музыки">
-<link rel="manifest" href="./manifest.webmanifest?v=0.8.0">
+<link rel="manifest" href="./manifest.webmanifest?v=0.9.0">
 <link rel="icon" href="./icons/icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="./styles.css?v=0.8.0">
+<link rel="stylesheet" href="./styles.css?v=0.9.0">
 <title>Sound Radar</title>
 </head>
 <body>
 <header class="top">
   <a class="brand" href="./"><span class="orb">◉</span><span><b>SOUND RADAR</b><small>PERSONAL DISCOVERY</small></span></a>
-  <span class="version">BETA 0.8.0</span>
+  <span class="version">BETA 0.9.0</span>
 </header>
 <main>
 <section class="hero">
   <p class="eyebrow">DISCOVERY SYSTEM / 003</p>
   <h1>Не похожее.<br><em>А твоё.</em></h1>
-  <p class="sub">Приложение анализирует твои лайки и использует рекомендации самого SoundCloud. Без случайных каталогов и лишних сервисов.</p>
+  <p class="sub">Лента новых треков, которая подстраивается под твою музыку и оценки. Никаких вечных одинаковых поисковых запросов.</p>
 </section>
 <section class="panel">
   <div class="section-head"><div><span class="num">01</span><h2>Твоя библиотека</h2></div><span id="trackCount" class="count">0 ТРЕКОВ</span></div>
@@ -35,23 +35,13 @@
   </div>
 </section>
 <section class="panel">
-  <div class="section-head"><div><span class="num">02</span><h2>Рекомендации</h2></div><span id="recommendationCount" class="count">0 ОТПРАВНЫХ ЛАЙКОВ</span></div>
-  <p class="muted">Выбери один из своих лайков. SoundCloud покажет похожие композиции прямо в плеере после прослушивания исходного трека.</p>
-  <div class="recommendation-current">
-    <div class="recommendation-current-head">
-      <div><span class="recommendation-kicker">ТЕКУЩИЙ ТРЕК</span><div id="recommendationNowTitle" class="recommendation-now-title">Сначала импортируй лайки</div><div id="recommendationNowMeta" class="recommendation-now-meta"></div></div>
-      <a id="recommendationOpenLink" class="recommendation-open" target="_blank" rel="noopener" hidden>Открыть трек в SoundCloud ↗</a>
-    </div>
-    <div id="recommendationPlayerHost" class="recommendation-player"><div class="empty">Импортируй лайки SoundCloud, чтобы начать подбор похожей музыки.</div></div>
-    <div class="recommendation-actions">
-      <button id="recommendationSaveCurrent" type="button" disabled>Сохранить находку</button>
-      <button id="recommendationLikeCurrent" type="button" disabled>Зашло</button>
-      <button id="recommendationSkipCurrent" type="button" disabled>Не моё</button>
-    </div>
-  </div>
-  <div class="recommendation-toolbar"><span id="recommendationStatus" class="status" aria-live="polite">Жду импорт библиотеки.</span></div>
-  <div id="recommendationList" class="recommendation-seeds"><div class="empty">Сначала импортируй лайки SoundCloud.</div></div>
-  <p class="note">Здесь нет стороннего каталога: похожие треки подбирает сам SoundCloud. Выбранный лайк служит отправной точкой, а найденную композицию можно сохранить в приложении и оценить.</p>
+  <div class="section-head"><div><span class="num">02</span><h2>Твоя музыкальная лента</h2></div><span id="recommendationCount" class="count">0 ТРЕКОВ</span></div>
+  <p class="muted">Новые кандидаты подбираются по твоим лайкам и оценкам. Ищи точное совпадение в SoundCloud или пробуй встроенный поисковый плеер.</p>
+  <div class="feed-toolbar"><button id="refreshFeed">Обновить ленту ↻</button><span id="feedStatus" class="status" aria-live="polite">Жду первый подбор.</span></div>
+  <div id="recommendationList" class="recommendation-list"><div class="empty">Импортируй лайки, чтобы собрать первую подборку.</div></div>
+  <button id="showMoreFeed" class="show-more" hidden>Показать ещё</button>
+  <p class="note">«Зашло» усиливает похожие признаки. «Норм» даёт слабый положительный сигнал. «Не моё» уменьшает вес похожих направлений. «Уже слышал» просто убирает трек. «На потом» сохраняет находку.</p>
+  <p class="note">На iPhone приложение SoundCloud может открывать пустой экран поиска. Для этого есть запасная ссылка через браузер. Встроенный плеер пробует загрузить результаты поиска SoundCloud автоматически; эта возможность не гарантируется самим SoundCloud.</p>
 </section>
 <section class="panel">
   <div class="section-head"><div><span class="num">03</span><h2>Музыкальный профиль</h2></div><button id="analyzeBtn" class="textbtn">Пересчитать ↗</button></div>
@@ -63,10 +53,18 @@
   <div id="uploaderList" class="chips"></div>
   <p id="profileNote" class="note"></p>
 </section>
-
-
 <section class="panel">
-  <div class="section-head"><div><span class="num">04</span><h2>Все лайки</h2></div><span id="shownCount" class="count">0 ПОКАЗАНО</span></div>
+  <div class="section-head"><div><span class="num">04</span><h2>Дополнительные поисковые направления</h2></div><div class="mode-switch"><button id="balancedMode" class="mode active">Ближе к вкусу</button><button id="exploreMode" class="mode">В сторону нового</button></div></div>
+  <p class="muted">Я не буду объявлять загрузчика исполнителем. Маршруты строятся по повторяющимся маркерам твоих лайков. Выбирай знакомое звучание или уходи в сторону нового. Отмечай, что попадает во вкус.</p>
+  <div id="queryList" class="query-list"><div class="empty">Импортируй библиотеку, чтобы получить направления.</div></div>
+</section>
+<section class="panel">
+  <div class="section-head"><div><span class="num">05</span><h2>От чего отталкиваемся</h2></div><span id="seedCount" class="count">0 ТРЕКОВ</span></div>
+  <p class="muted">Несколько твоих лайков со ссылками. Открывай сам трек или ищи по его названию похожие композиции. Ник загрузчика не используется как имя исполнителя.</p>
+  <div id="seedTracks" class="seed-list"><div class="empty">Сначала импортируй лайки.</div></div>
+</section>
+<section class="panel">
+  <div class="section-head"><div><span class="num">06</span><h2>Все лайки</h2></div><span id="shownCount" class="count">0 ПОКАЗАНО</span></div>
   <input id="trackFilter" class="filter" type="search" placeholder="Поиск по названию или аккаунту загрузчика">
   <div id="trackList" class="track-list"><div class="empty">Пока пусто.</div></div>
   <div class="manual-add">
@@ -79,7 +77,7 @@
   </div>
 </section>
 <section class="panel">
-  <div class="section-head"><div><span class="num">05</span><h2>Найденные треки</h2></div></div>
+  <div class="section-head"><div><span class="num">07</span><h2>Найденные треки</h2></div></div>
   <p class="muted">Сохраняй сюда находки из поиска и отмечай, зашли они или нет.</p>
   <div class="manual">
     <input id="foundTitle" placeholder="Название трека">
@@ -90,8 +88,8 @@
   <div id="foundList" class="track-list"><div class="empty">Пока нет сохранённых находок.</div></div>
 </section>
 </main>
-<footer>SOUND RADAR · SOUNDCLOUD DISCOVERY · V0.8.0</footer>
+<footer>SOUND RADAR · PERSONAL FEED · V0.9.0</footer>
 <script src="https://w.soundcloud.com/player/api.js"></script>
-<script src="./app.js?v=0.8.0"></script>
+<script src="./app.js?v=0.9.0"></script>
 </body>
 </html>
