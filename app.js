@@ -347,6 +347,24 @@ function isSafeMediaTrack(t){
  const excluded=/\b(weed|marijuana|cannabis|cocaine|heroin|fentanyl|meth|methamphetamine|xanax|percocet|oxy|lean|opium|alcohol|vodka|beer|wine|tobacco|nicotine|vape|cigarette|pills|drug|drugs|gun|guns|pistol|rifle|knife|suicide|self harm)\b/i;
  return !excluded.test(text);
 }
+function audiusStreamUrl(trackId,providerIndex=0){
+ const bases=['https://discoveryprovider.audius.co/v1','https://api.audius.co/v1'];
+ const base=bases[Math.min(providerIndex,bases.length-1)];
+ return base+'/tracks/'+encodeURIComponent(String(trackId))+'/stream?app_name=SoundRadar';
+}
+document.addEventListener('error',event=>{
+ const audio=event.target;
+ if(!(audio instanceof HTMLAudioElement)||!audio.matches('audio[data-audius-player]'))return;
+ const status=audio.parentElement?.querySelector('.audio-status');
+ if(audio.dataset.streamFallback!=='1'){
+  audio.dataset.streamFallback='1';
+  audio.src=audiusStreamUrl(audio.dataset.audiusPlayer,1);
+  audio.load();
+  if(status)status.textContent='Первый поток недоступен. Переключил на резервный адрес, нажми Play ещё раз.';
+ }else if(status){
+  status.textContent='Этот трек сейчас не удалось воспроизвести. Попробуй другой трек или открой его страницу Audius.';
+ }
+},true);
 async function extractAudiusTracks(response){
  const payload=await response.json();
  const options=[payload?.data,payload?.data?.data,payload?.data?.tracks,payload?.data?.items,payload?.tracks,payload?.results];
@@ -583,18 +601,13 @@ function renderRecommendations(){
   const id=String(t.id);
   const category=t.bucket==='core'?'ПОХОЖЕ НА ТВОЁ':t.bucket==='adjacent'?'СМЕЖНОЕ ЗВУЧАНИЕ':'СТОИТ ПОПРОБОВАТЬ';
   const image=String(t.artwork||'').startsWith('https://')?'<img loading="lazy" src="'+esc(t.artwork)+'" alt="">':'<div class="rec-placeholder">◉</div>';
-  const directTrack=soundCloudTrackUrl(t.url);
-  const soundcloud=directTrack||soundCloudSearchUrl(t.title);
-  const soundcloudLabel=directTrack?'Открыть трек в SoundCloud ↗':'Открыть поиск SoundCloud ↗';
-  const browserSearch=soundCloudBrowserSearchUrl(t.title);
+  const audiusPage=safeAudiusUrl(t.url)||'https://audius.co/';
+  const soundcloudSearch=soundCloudSearchUrl(t.title,t.artist);
   const tags=[t.genre,t.mood,...(t.tags||[])].filter(Boolean).slice(0,4).join(' · ');
-  const match=scMatches[id]&&soundCloudTrackUrl(scMatches[id].url)&&String(scMatches[id].embedSrc||'').startsWith('https://w.soundcloud.com/player/')?scMatches[id]:null;
-  const busy=scResolvingIds.has(id);
-  const player=match
-   ?'<div class="sc-player"><iframe title="SoundCloud: '+esc(match.title||t.title)+'" loading="lazy" scrolling="no" frameborder="0" allow="autoplay" src="'+esc(match.embedSrc)+'"></iframe><div class="sc-player-tools"><span>Найдено в SoundCloud</span><a target="_blank" rel="noopener" href="'+esc(match.url)+'">Открыть трек ↗</a></div></div>'
-   :'<div class="sc-connect-trigger"><button type="button" data-sc-resolve="'+esc(id)+'" '+(busy?'disabled':'')+'>'+(busy?'Ищу трек и подключаю плеер…':'Слушать здесь · найти в SoundCloud')+'</button>'+(scErrors[id]?'<p class="sc-error" role="status">'+esc(scErrors[id])+'</p>':'')+'</div>';
+  const streamUrl=audiusStreamUrl(id,0);
+  const player='<div class="audius-player"><audio controls preload="none" playsinline data-audius-player="'+esc(id)+'" src="'+esc(streamUrl)+'"></audio><p class="audio-status" role="status">Встроенный плеер Audius · при ошибке попробуем резервный поток.</p></div>';
   const uploader=t.uploader||t.artist||'не указан';
-  return '<article class="dynamic-rec"><div class="dynamic-rec-art">'+image+'</div><div class="dynamic-rec-main"><div class="rec-tag">'+category+'</div><div class="rec-title">'+esc(t.title)+'</div><div class="rec-artist">Аккаунт загрузчика: '+esc(uploader)+'</div><div class="rec-meta">'+esc(tags||t.reason)+'</div><p class="rec-reason">'+esc(t.reason)+'</p><div class="rec-actions"><a class="rec-open" target="_blank" rel="noopener" href="'+esc(soundcloud)+'">'+soundcloudLabel+'</a><a class="rec-browser" target="_blank" rel="noopener" href="'+esc(browserSearch)+'">Поиск через браузер ↗</a></div>'+player+'<div class="rec-feedback"><button data-feed-vote="'+esc(id)+'" data-value="like">Зашло</button><button data-feed-vote="'+esc(id)+'" data-value="okay" class="rec-secondary">Норм</button><button data-feed-vote="'+esc(id)+'" data-value="dislike" class="rec-secondary">Не моё</button><button data-feed-vote="'+esc(id)+'" data-value="heard" class="rec-secondary">Уже слышал</button><button data-feed-vote="'+esc(id)+'" data-value="later" class="rec-secondary">На потом</button></div></div></article>';
+  return '<article class="dynamic-rec"><div class="dynamic-rec-art">'+image+'</div><div class="dynamic-rec-main"><div class="rec-tag">'+category+'</div><div class="rec-title">'+esc(t.title)+'</div><div class="rec-artist">Аккаунт загрузчика: '+esc(uploader)+'</div><div class="rec-meta">'+esc(tags||t.reason)+'</div><p class="rec-reason">'+esc(t.reason)+'</p><div class="rec-actions"><a class="rec-open" target="_blank" rel="noopener" href="'+esc(audiusPage)+'">Страница Audius ↗</a><a class="rec-browser" target="_blank" rel="noopener" href="'+esc(soundcloudSearch)+'">Найти в SoundCloud ↗</a></div>'+player+'<div class="rec-feedback"><button data-feed-vote="'+esc(id)+'" data-value="like">Зашло</button><button data-feed-vote="'+esc(id)+'" data-value="okay" class="rec-secondary">Норм</button><button data-feed-vote="'+esc(id)+'" data-value="dislike" class="rec-secondary">Не моё</button><button data-feed-vote="'+esc(id)+'" data-value="heard" class="rec-secondary">Уже слышал</button><button data-feed-vote="'+esc(id)+'" data-value="later" class="rec-secondary">На потом</button></div></div></article>';
  }).join(''):'<div class="empty">'+(feedLoading?'Подбираю свежие треки…':'Пока всё просмотрено. Обнови ленту, чтобы найти новые композиции.')+'</div>';
  $('showMoreFeed').hidden=filtered.length<=visibleFeedCount;
 }
@@ -657,7 +670,7 @@ $('addFound').onclick=()=>{
 };
 document.addEventListener('click',e=>{
  const target=e.target.closest('[data-sc-resolve]')||e.target;
- if(target.dataset.scResolve){resolveRecommendationOnSoundCloud(target.dataset.scResolve);return}
+ if(target.dataset.scResolve){return}
  if(target.dataset.feedVote){
   const item=feed.find(t=>t.id===target.dataset.feedVote);
   const value=target.dataset.value;
@@ -677,4 +690,4 @@ document.addEventListener('click',e=>{
  if(target.dataset.foundRemove!==undefined){found.splice(Number(target.dataset.foundRemove),1);save();renderFound();renderProfile()}
 });
 save();render();autoRefreshFeed();
-if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js?v=0.9.1').catch(()=>{}));
+if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js?v=0.9.7').catch(()=>{}));
