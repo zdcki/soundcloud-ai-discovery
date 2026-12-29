@@ -1,6 +1,6 @@
 const $=id=>document.getElementById(id);
 const TRACK_KEY='radar-tracks',FOUND_KEY='radar-found',VOTE_KEY='radar-query-votes',MODE_KEY='radar-mode';
-const FEED_KEY='radar-dynamic-feed-v1',FEED_TIME_KEY='radar-dynamic-feed-time-v1',FEEDBACK_KEY='radar-dynamic-feedback-v1',FEED_PAGE_KEY='radar-dynamic-feed-page-v1';
+const FEED_KEY='radar-dynamic-feed-v2',FEED_TIME_KEY='radar-dynamic-feed-time-v2',FEEDBACK_KEY='radar-dynamic-feedback-v1',FEED_PAGE_KEY='radar-dynamic-feed-page-v2',SC_MATCH_KEY='radar-soundcloud-matches-v1';
 const esc=value=>String(value??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
 function readStore(key,fallback){try{const v=JSON.parse(localStorage.getItem(key)||'null');return v??fallback}catch{return fallback}}
 function migrateTrack(t){return{title:String(t.title||t.track_title||t.name||''),uploader:String(t.uploader||t.artist||t.username||t.user?.username||''),credit:String(t.credit||t.credited_artist||''),url:String(t.url||t.permalink_url||''),trackId:String(t.trackId||t.track_id||''),rating:t.rating||''}}
@@ -12,6 +12,9 @@ let feed=readStore(FEED_KEY,[]);
 let feedUpdated=Number(localStorage.getItem(FEED_TIME_KEY)||0);
 let feedPage=Number(localStorage.getItem(FEED_PAGE_KEY)||0);
 let feedback=readStore(FEEDBACK_KEY,{});
+let scMatches=readStore(SC_MATCH_KEY,{});
+let scResolvingIds=new Set();
+let scErrors={};
 let feedLoading=false;
 let visibleFeedCount=12;
 const markerDefs=[
@@ -42,7 +45,7 @@ function uniqueTracks(list){
  list.forEach(t=>{const key=t.trackId?'id:'+t.trackId:t.url?'url:'+t.url.split('?')[0]:'text:'+t.title.toLowerCase()+'|'+t.uploader.toLowerCase();if(!seen.has(key)){seen.add(key);out.push(t)}});
  return{tracks:out,duplicates:list.length-out.length};
 }
-function save(){localStorage.setItem(TRACK_KEY,JSON.stringify(tracks));localStorage.setItem(FOUND_KEY,JSON.stringify(found));localStorage.setItem(VOTE_KEY,JSON.stringify(votes));localStorage.setItem(MODE_KEY,JSON.stringify(mode));localStorage.setItem(FEED_KEY,JSON.stringify(feed));localStorage.setItem(FEEDBACK_KEY,JSON.stringify(feedback));localStorage.setItem(FEED_TIME_KEY,String(feedUpdated));localStorage.setItem(FEED_PAGE_KEY,String(feedPage))}
+function save(){localStorage.setItem(TRACK_KEY,JSON.stringify(tracks));localStorage.setItem(FOUND_KEY,JSON.stringify(found));localStorage.setItem(VOTE_KEY,JSON.stringify(votes));localStorage.setItem(MODE_KEY,JSON.stringify(mode));localStorage.setItem(FEED_KEY,JSON.stringify(feed));localStorage.setItem(FEEDBACK_KEY,JSON.stringify(feedback));localStorage.setItem(FEED_TIME_KEY,String(feedUpdated));localStorage.setItem(FEED_PAGE_KEY,String(feedPage));localStorage.setItem(SC_MATCH_KEY,JSON.stringify(scMatches))}
 function wordCount(){const counts={};markerDefs.forEach(m=>counts[m.id]=tracks.filter(t=>m.re.test(t.title)).length);return counts}
 function uploaderCounts(){const c={};tracks.forEach(t=>{const u=t.uploader.trim();if(u&&u!=='.'&&u!=='†')c[u]=(c[u]||0)+1});return Object.entries(c).sort((a,b)=>b[1]-a[1])}
 function renderProfile(){
@@ -124,8 +127,129 @@ function soundCloudSearchUrl(title,artist){
  return 'https://soundcloud.com/search?q='+encodeURIComponent(query.trim());
 }
 function soundCloudBrowserSearchUrl(title,artist){
- const query='site:soundcloud.com "'+String(title||'').trim()+'" "'+String(artist||'').trim()+'"';
+ const query='site:soundcloud.com "'+String(title||'').trim()+'"';
  return 'https://www.google.com/search?q='+encodeURIComponent(query);
+}
+function soundCloudTrackUrl(value){
+ const safe=safeSoundCloudUrl(value);
+ if(!safe)return '';
+ let parsed;
+ try{parsed=new URL(safe)}catch{return ''}
+ if(parsed.hostname!=='soundcloud.com')return '';
+ const parts=parsed.pathname.split('/').filter(Boolean);
+ const reserved=new Set(['search','discover','stream','you','upload','pages','settings','charts','tags','artists','playlists','groups','stations','feed','library','terms-of-use','imprint','popular']);
+ if(parts.length!==2||reserved.has(parts[0].toLowerCase())||parts[1].toLowerCase()==='sets')return '';
+ return safe;
+}
+function titleTokens(value){
+ const stop=new Set(['official','audio','video','visualizer','lyrics','lyric','soundcloud','free','download','prod','by']);
+ return cleanText(value).split(' ').filter(x=>x.length>1&&!stop.has(x));
+}
+function scoreSoundCloudResult(title,resultText){
+ const target=titleTokens(title);
+ if(!target.length)return 0;
+ const haystack=cleanText(resultText);
+ const matches=target.filter(token=>haystack.includes(token)).length;
+ const ratio=matches/target.length;
+ const full=haystack.includes(cleanText(title));
+ if(target.length===1)return full?1:0;
+ return full?1:ratio;
+}
+async function readSearchEnginePage(engine,title){
+ const query='site:soundcloud.com "'+String(title||'').trim()+'"';
+ const searchUrl=new URL(engine==='bing'?'https://www.bing.com/search':'https://www.google.com/search');
+ searchUrl.searchParams.set('q',query);
+ const readerUrl=new URL('https://r.jina.ai/');
+ readerUrl.searchParams.set('url',searchUrl.toString());
+ const controller=new AbortController();
+ const timeout=setTimeout(()=>controller.abort(),16000);
+ try{
+  const response=await fetch(readerUrl.toString(),{
+   method:'GET',
+   headers:{Accept:'application/json'},
+   cache:'no-store',
+   signal:controller.signal
+  });
+  if(!response.ok)throw new Error('Веб-поиск вернул HTTP '+response.status);
+  const payload=await response.json();
+  if(typeof payload.content==='string')return payload.content;
+  if(typeof payload.data?.content==='string')return payload.data.content;
+  return JSON.stringify(payload);
+ }finally{
+  clearTimeout(timeout);
+ }
+}
+function findSoundCloudCandidateInText(title,body){
+ const matches=[];
+ const markdown=/\[([^\]]{2,240})\]\((https?:\/\/[^)\s]+)\)/g;
+ let match;
+ while((match=markdown.exec(body))!==null){
+  const url=soundCloudTrackUrl(match[2].replace(/&amp;/g,'&'));
+  if(!url)continue;
+  const context=body.slice(Math.max(0,match.index-180),Math.min(body.length,match.index+520));
+  const score=scoreSoundCloudResult(title,match[1]+' '+context);
+  if(score>=0.68)matches.push({url,score,label:match[1]});
+ }
+ const raw=/https?:\/\/(?:www\.)?soundcloud\.com\/[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+/g;
+ while((match=raw.exec(body))!==null){
+  const url=soundCloudTrackUrl(match[0]);
+  if(!url||matches.some(x=>x.url===url))continue;
+  const context=body.slice(Math.max(0,match.index-250),Math.min(body.length,match.index+450));
+  const score=scoreSoundCloudResult(title,context);
+  if(score>=0.72)matches.push({url,score,label:context.slice(0,160)});
+ }
+ matches.sort((a,b)=>b.score-a.score);
+ return matches[0]||null;
+}
+async function findSoundCloudPermalink(title){
+ let lastError=null;
+ for(const engine of ['google','bing']){
+  try{
+   const body=await readSearchEnginePage(engine,title);
+   const match=findSoundCloudCandidateInText(title,body);
+   if(match)return match;
+  }catch(error){lastError=error}
+ }
+ if(lastError)throw new Error('Автопоиск SoundCloud временно недоступен: '+(lastError.message||'ошибка сети'));
+ return null;
+}
+async function resolveSoundCloudEmbed(value){
+ const permalink=soundCloudTrackUrl(value);
+ if(!permalink)throw new Error('Поиск не вернул прямую ссылку на отдельный трек SoundCloud.');
+ const endpoint=new URL('https://soundcloud.com/oembed');
+ endpoint.searchParams.set('format','json');
+ endpoint.searchParams.set('maxheight','166');
+ endpoint.searchParams.set('color','ff784f');
+ endpoint.searchParams.set('url',permalink);
+ const response=await fetch(endpoint.toString(),{headers:{Accept:'application/json'},cache:'no-store'});
+ if(!response.ok)throw new Error('SoundCloud не разрешил встроить этот трек (HTTP '+response.status+').');
+ const payload=await response.json();
+ const match=String(payload.html||'').match(/<iframe\b[^>]*\bsrc=(?:"([^"]+)"|'([^']+)')/i);
+ if(!match)throw new Error('SoundCloud не вернул код плеера. Возможно, автор отключил встраивание.');
+ const rawEmbed=(match[1]||match[2]).replace(/&amp;/g,'&');
+ let embed;
+ try{embed=new URL(rawEmbed)}catch{throw new Error('SoundCloud вернул некорректный адрес плеера.')}
+ if(embed.protocol!=='https:'||embed.hostname!=='w.soundcloud.com'||!embed.pathname.startsWith('/player/'))throw new Error('SoundCloud вернул неподдерживаемый адрес плеера.');
+ return {url:permalink,embedSrc:embed.toString(),title:String(payload.title||'')};
+}
+async function resolveRecommendationOnSoundCloud(id){
+ const track=feed.find(t=>String(t.id)===String(id));
+ if(!track||scResolvingIds.has(id))return;
+ scResolvingIds.add(id);
+ scErrors[id]='';
+ renderRecommendations();
+ try{
+  const foundLink=await findSoundCloudPermalink(track.title);
+  if(!foundLink)throw new Error('Не нашёл достаточно точное совпадение на SoundCloud. Открой поиск по ссылке ниже.');
+  const embed=await resolveSoundCloudEmbed(foundLink.url);
+  scMatches[id]=embed;
+  save();
+ }catch(error){
+  scErrors[id]=error?.message||'Не удалось найти встроенный плеер.';
+ }finally{
+  scResolvingIds.delete(id);
+  renderRecommendations();
+ }
 }
 function trackMeta(t){
  const user=t.user&&typeof t.user==='object'?t.user:{};
@@ -133,7 +257,8 @@ function trackMeta(t){
  return {
   id:String(t.id||t.track_id||''),
   title:String(t.title||t.name||'').trim(),
-  artist:String(user.name||user.handle||t.artist||'Неизвестный артист'),
+  artist:String(user.name||user.handle||t.artist||''),
+  uploader:String(user.name||user.handle||''),
   handle:String(user.handle||''),
   url:safeAudiusUrl(t.permalink||t.permalink_url||t.url),
   artwork:String(t.artwork?.['480x480']||t.artwork?._480x480||t.artwork?.['150x150']||t.artwork?._150x150||''),
@@ -186,15 +311,43 @@ function getDiscoveryQueries(){
  const counts=wordCount();
  const queries=[];
  const add=(q,bucket,label)=>{if(q&&!queries.some(x=>x.query===q))queries.push({query:q,bucket,label})};
- if(counts.mylancore)add('mylancore','core','Mylancore');
- if(counts.hoodtrap)add('hoodtrap','core','Hoodtrap');
- if(counts.melancore)add('melancore','core','Melancore');
- if(counts.slowed)add('slowed alternative hip hop','core','Slowed / atmospheric');
- if(counts.jerk)add('jerk rap','core','Jerk');
- add('alternative hip hop','core','Alternative hip-hop');
- add('experimental hip hop','adjacent','Experimental hip-hop');
- add('leftfield electronic','try','Необычная электроника');
- add('alternative rock','try','Альтернативный рок');
+ const signalQueries=[
+  {id:'mylancore',query:'mylancore',label:'Mylancore'},
+  {id:'hoodtrap',query:'hoodtrap',label:'Hoodtrap'},
+  {id:'melancore',query:'melancore',label:'Melancore'},
+  {id:'slowed',query:'slowed alternative hip hop',label:'Slowed / atmospheric'},
+  {id:'jerk',query:'jerk rap',label:'Jerk'},
+  {id:'remix',query:'underground rap remix flip',label:'Remix / flip'},
+  {id:'mashup',query:'underground rap mashup',label:'Mashup'},
+  {id:'cover',query:'alternative rap cover',label:'Cover versions'},
+  {id:'alt',query:'alternative hip hop',label:'Alternative hip-hop'},
+  {id:'cloud',query:'cloud rap underground',label:'Cloud rap'},
+  {id:'opium',query:'dark plugg underground rap',label:'Dark plugg'}
+ ];
+ signalQueries
+  .filter(x=>counts[x.id]>0)
+  .sort((a,b)=>counts[b.id]-counts[a.id])
+  .slice(0,5)
+  .forEach(x=>add(x.query,'core',x.label));
+ const positiveTerms={};
+ Object.values(feedback).forEach(item=>{
+  if(item.value!=='like'&&item.value!=='okay')return;
+  [...(item.tags||[]),item.genre,item.mood].filter(Boolean).forEach(value=>{
+   const term=String(value).trim();
+   const key=cleanText(term);
+   if(key.length>=4&&!['hip hop','hip-hop','rap','unknown','other','alternative'].includes(key)){
+    if(!positiveTerms[key])positiveTerms[key]={term,count:0};
+    positiveTerms[key].count+=item.value==='like'?2:1;
+   }
+  });
+ });
+ Object.values(positiveTerms)
+  .sort((a,b)=>b.count-a.count)
+  .slice(0,2)
+  .forEach(x=>add(x.term+' underground rap','core','По твоим оценкам: '+x.term));
+ add('underground alternative hip hop','core','Альтернативный андеграунд');
+ add('experimental internet rap','adjacent','Экспериментальный интернет-рэп');
+ add('melodic underground rap','adjacent','Мелодичный андеграунд');
  return queries.slice(0,8);
 }
 function profileFeedbackWeights(){
@@ -211,7 +364,7 @@ function profileFeedbackWeights(){
  return weights;
 }
 function scoreDynamicTrack(t,query,weights){
- const searchable=cleanText([t.title,t.artist,t.genre,t.mood,...t.tags].join(' '));
+ const searchable=cleanText([t.title,t.genre,t.mood,...t.tags].join(' '));
  let score=query.bucket==='core'?8:query.bucket==='adjacent'?4:1;
  const counts=wordCount();
  SAFE_FEATURES.forEach(feature=>{
@@ -308,10 +461,16 @@ function renderRecommendations(){
   const id=String(t.id);
   const category=t.bucket==='core'?'ПОХОЖЕ НА ТВОЁ':t.bucket==='adjacent'?'СМЕЖНОЕ ЗВУЧАНИЕ':'СТОИТ ПОПРОБОВАТЬ';
   const image=String(t.artwork||'').startsWith('https://')?'<img loading="lazy" src="'+esc(t.artwork)+'" alt="">':'<div class="rec-placeholder">◉</div>';
-  const soundcloud=soundCloudSearchUrl(t.title,t.artist);
-  const browserSearch=soundCloudBrowserSearchUrl(t.title,t.artist);
+  const soundcloud=soundCloudSearchUrl(t.title);
+  const browserSearch=soundCloudBrowserSearchUrl(t.title);
   const tags=[t.genre,t.mood,...(t.tags||[])].filter(Boolean).slice(0,4).join(' · ');
-  return '<article class="dynamic-rec"><div class="dynamic-rec-art">'+image+'</div><div class="dynamic-rec-main"><div class="rec-tag">'+category+'</div><div class="rec-title">'+esc(t.title)+'</div><div class="rec-artist">'+esc(t.artist)+'</div><div class="rec-meta">'+esc(tags||t.reason)+'</div><p class="rec-reason">'+esc(t.reason)+'</p><div class="rec-actions"><a class="rec-open" target="_blank" rel="noopener" href="'+esc(soundcloud)+'">Найти в SoundCloud ↗</a><a class="rec-browser" target="_blank" rel="noopener" href="'+esc(browserSearch)+'" title="Запасной способ для iPhone, если приложение SoundCloud теряет поисковый запрос">Поиск через браузер ↗</a></div><div class="rec-feedback"><button data-feed-vote="'+esc(id)+'" data-value="like">Зашло</button><button data-feed-vote="'+esc(id)+'" data-value="okay" class="rec-secondary">Норм</button><button data-feed-vote="'+esc(id)+'" data-value="dislike" class="rec-secondary">Не моё</button><button data-feed-vote="'+esc(id)+'" data-value="heard" class="rec-secondary">Уже слышал</button><button data-feed-vote="'+esc(id)+'" data-value="later" class="rec-secondary">На потом</button></div></div></article>';
+  const match=scMatches[id]&&soundCloudTrackUrl(scMatches[id].url)&&String(scMatches[id].embedSrc||'').startsWith('https://w.soundcloud.com/player/')?scMatches[id]:null;
+  const busy=scResolvingIds.has(id);
+  const player=match
+   ?'<div class="sc-player"><iframe title="SoundCloud: '+esc(match.title||t.title)+'" loading="lazy" scrolling="no" frameborder="0" allow="autoplay" src="'+esc(match.embedSrc)+'"></iframe><div class="sc-player-tools"><span>Найдено в SoundCloud</span><a target="_blank" rel="noopener" href="'+esc(match.url)+'">Открыть трек ↗</a></div></div>'
+   :'<div class="sc-connect-trigger"><button type="button" data-sc-resolve="'+esc(id)+'" '+(busy?'disabled':'')+'>'+(busy?'Ищу трек и подключаю плеер…':'Слушать здесь · найти в SoundCloud')+'</button>'+(scErrors[id]?'<p class="sc-error" role="status">'+esc(scErrors[id])+'</p>':'')+'</div>';
+  const uploader=t.uploader||t.artist||'не указан';
+  return '<article class="dynamic-rec"><div class="dynamic-rec-art">'+image+'</div><div class="dynamic-rec-main"><div class="rec-tag">'+category+'</div><div class="rec-title">'+esc(t.title)+'</div><div class="rec-artist">Аккаунт автора: '+esc(uploader)+'</div><div class="rec-meta">'+esc(tags||t.reason)+'</div><p class="rec-reason">'+esc(t.reason)+'</p><div class="rec-actions"><a class="rec-open" target="_blank" rel="noopener" href="'+esc(soundcloud)+'">Открыть поиск SoundCloud ↗</a><a class="rec-browser" target="_blank" rel="noopener" href="'+esc(browserSearch)+'">Поиск через браузер ↗</a></div>'+player+'<div class="rec-feedback"><button data-feed-vote="'+esc(id)+'" data-value="like">Зашло</button><button data-feed-vote="'+esc(id)+'" data-value="okay" class="rec-secondary">Норм</button><button data-feed-vote="'+esc(id)+'" data-value="dislike" class="rec-secondary">Не моё</button><button data-feed-vote="'+esc(id)+'" data-value="heard" class="rec-secondary">Уже слышал</button><button data-feed-vote="'+esc(id)+'" data-value="later" class="rec-secondary">На потом</button></div></div></article>';
  }).join(''):'<div class="empty">'+(feedLoading?'Подбираю свежие треки…':'Пока всё просмотрено. Обнови ленту, чтобы найти новые композиции.')+'</div>';
  $('showMoreFeed').hidden=filtered.length<=visibleFeedCount;
 }
@@ -373,7 +532,8 @@ $('addFound').onclick=()=>{
  $('foundTitle').value='';$('foundArtist').value='';$('foundUrl').value='';save();renderFound();renderProfile();
 };
 document.addEventListener('click',e=>{
- const target=e.target;
+ const target=e.target.closest('[data-sc-resolve]')||e.target;
+ if(target.dataset.scResolve){resolveRecommendationOnSoundCloud(target.dataset.scResolve);return}
  if(target.dataset.feedVote){
   const item=feed.find(t=>t.id===target.dataset.feedVote);
   const value=target.dataset.value;

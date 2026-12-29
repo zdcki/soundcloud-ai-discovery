@@ -70,6 +70,16 @@ footer{padding-top:25px;padding-bottom:38px;color:var(--muted);font-size:10px;le
 .show-more{width:100%;margin-top:14px;background:#353540;color:var(--text)}
 @media(max-width:540px){.dynamic-rec{grid-template-columns:76px 1fr;gap:10px}.dynamic-rec-art{width:76px}.rec-feedback button{flex:1 1 auto}.feed-toolbar{align-items:flex-start}}
 
-/* SoundCloud search links */
+/* SoundCloud matching and embedded playback */
 .rec-actions .rec-open{font-weight:750}
 .rec-actions .rec-browser{color:var(--muted);font-weight:600}
+.sc-connect-trigger{margin-top:10px}
+.sc-connect-trigger button{font-size:11px;padding:8px 10px;background:#353540;color:var(--text);border:1px solid var(--line);border-radius:8px}
+.sc-connect-trigger button:disabled{opacity:.65;cursor:progress}
+.sc-error{font-size:11px;color:#ffad90;margin:8px 0 0}
+.sc-player{margin-top:10px;overflow:hidden;border:1px solid var(--line);border-radius:11px;background:#111117}
+.sc-player iframe{display:block;width:100%;height:166px;border:0;background:#111117}
+.sc-player-tools{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:7px 9px;border-top:1px solid var(--line)}
+.sc-player-tools span{font-size:11px;color:var(--muted);margin-right:auto}
+.sc-player-tools a{font-size:11px;color:var(--accent);text-decoration:none}
+@media(max-width:540px){.sc-player-tools span{width:100%}.rec-actions{gap:8px}}
