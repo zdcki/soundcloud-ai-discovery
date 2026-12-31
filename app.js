@@ -192,13 +192,21 @@ async function extractAudiusTracks(response){
 async function audiusGet(path){
  let lastError=null;
  for(const base of AUDIUS_BASES){
+  const controller=new AbortController();
+  const timeout=setTimeout(()=>controller.abort(),14000);
   try{
-   const response=await fetch(base+path,{method:'GET',headers:{Accept:'application/json'},cache:'no-store'});
+   const requestUrl=new URL(base+path);
+   if(!requestUrl.searchParams.has('app_name'))requestUrl.searchParams.set('app_name','sound_radar');
+   const response=await fetch(requestUrl.toString(),{method:'GET',headers:{Accept:'application/json'},cache:'no-store',signal:controller.signal});
    if(!response.ok)throw new Error('HTTP '+response.status+' от '+new URL(base).hostname);
    const data=await extractAudiusTracks(response);
    if(data.length)return data;
    lastError=new Error('Пустой ответ от '+new URL(base).hostname);
-  }catch(error){lastError=error}
+  }catch(error){
+   lastError=error.name==='AbortError'?new Error('Тайм-аут Audius: '+new URL(base).hostname):error;
+  }finally{
+   clearTimeout(timeout);
+  }
  }
  throw lastError||new Error('Музыкальный каталог пока недоступен');
 }
