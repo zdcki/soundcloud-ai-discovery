@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#101014">
+<meta name="description" content="Личный музыкальный радар для исследования вкуса и поиска новой музыки">
+<link rel="manifest" href="./manifest.webmanifest?v=0.6.2">
+<link rel="icon" href="./icons/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="./styles.css?v=0.6.2">
+<title>Sound Radar</title>
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="./"><span class="orb">◉</span><span><b>SOUND RADAR</b><small>PERSONAL DISCOVERY</small></span></a>
+  <span class="version">BETA 0.6.2</span>
+</header>
+<main>
+<section class="hero">
+  <p class="eyebrow">DISCOVERY SYSTEM / 003</p>
+  <h1>Не похожее.<br><em>А твоё.</em></h1>
+  <p class="sub">Лента новых треков, которая подстраивается под твою музыку и оценки. Никаких вечных одинаковых поисковых запросов.</p>
+</section>
+<section class="panel">
+  <div class="section-head"><div><span class="num">01</span><h2>Твоя библиотека</h2></div><span id="trackCount" class="count">0 ТРЕКОВ</span></div>
+  <p class="muted">Импортируй CSV или JSON с лайками. Файл обрабатывается в браузере. Источник SoundCloud называет поле artist, но здесь мы считаем его аккаунтом, загрузившим трек, а не гарантированным автором музыки.</p>
+  <div class="actions">
+    <label class="filebtn">Импортировать CSV / JSON<input id="fileInput" type="file" accept=".csv,.json,application/json,text/csv"></label>
+    <span id="importStatus" class="status" aria-live="polite">Импорт ещё не выполнялся.</span>
+  </div>
+  <div class="stats">
+    <div class="stat"><b id="uploaderCount">0</b><span>аккаунтов загрузчиков</span></div>
+    <div class="stat"><b id="creditCount">0</b><span>уточнённых артистов</span></div>
+    <div class="stat"><b id="foundCount">0</b><span>сохранённых находок</span></div>
+  </div>
+</section>
+<section class="panel">
+  <div class="section-head"><div><span class="num">02</span><h2>Твоя музыкальная лента</h2></div><span id="recommendationCount" class="count">0 ТРЕКОВ</span></div>
+  <p class="muted">Новые кандидаты подбираются по твоим лайкам. Открывай поиск в SoundCloud, а точные совпадения добавляй во встроенный плеер.</p>
+  <div class="feed-toolbar"><button id="refreshFeed">Обновить ленту ↻</button><span id="feedStatus" class="status" aria-live="polite">Жду первый подбор.</span></div>
+  <div id="recommendationList" class="recommendation-list"><div class="empty">Импортируй лайки, чтобы собрать первую подборку.</div></div>
+  <button id="showMoreFeed" class="show-more" hidden>Показать ещё</button>
+  <p class="note">«Зашло» усиливает похожие признаки. «Норм» даёт слабый положительный сигнал. «Не моё» уменьшает вес похожих направлений. «Уже слышал» просто убирает трек. «На потом» сохраняет находку.</p>
+  <p class="note">Поиск открывается в SoundCloud. Чтобы запустить точную версию внутри приложения, вставь её прямую ссылку из SoundCloud в карточку рекомендации.</p>
+</section>
+<section class="panel">
+  <div class="section-head"><div><span class="num">03</span><h2>Музыкальный профиль</h2></div><button id="analyzeBtn" class="textbtn">Пересчитать ↗</button></div>
+  <div id="profileSummary" class="profile-summary"></div>
+  <h3>Маркеры в названиях треков</h3>
+  <p class="hint">Это частоты слов и пометок в названиях, а не распознавание аудио.</p>
+  <div id="markerList" class="marker-list"><div class="empty">Сначала импортируй лайки.</div></div>
+  <h3>Аккаунты, загрузившие несколько треков</h3>
+  <div id="uploaderList" class="chips"></div>
+  <p id="profileNote" class="note"></p>
+</section>
+<section class="panel">
+  <div class="section-head"><div><span class="num">04</span><h2>Дополнительные поисковые направления</h2></div><div class="mode-switch"><button id="balancedMode" class="mode active">Ближе к вкусу</button><button id="exploreMode" class="mode">В сторону нового</button></div></div>
+  <p class="muted">Я не буду объявлять загрузчика исполнителем. Маршруты строятся по повторяющимся маркерам твоих лайков. Выбирай знакомое звучание или уходи в сторону нового. Отмечай, что попадает во вкус.</p>
+  <div id="queryList" class="query-list"><div class="empty">Импортируй библиотеку, чтобы получить направления.</div></div>
+</section>
+<section class="panel">
+  <div class="section-head"><div><span class="num">05</span><h2>От чего отталкиваемся</h2></div><span id="seedCount" class="count">0 ТРЕКОВ</span></div>
+  <p class="muted">Несколько твоих лайков со ссылками. Открывай сам трек или ищи по его названию похожие композиции. Ник загрузчика не используется как имя исполнителя.</p>
+  <div id="seedTracks" class="seed-list"><div class="empty">Сначала импортируй лайки.</div></div>
+</section>
+<section class="panel">
+  <div class="section-head"><div><span class="num">06</span><h2>Все лайки</h2></div><span id="shownCount" class="count">0 ПОКАЗАНО</span></div>
+  <input id="trackFilter" class="filter" type="search" placeholder="Поиск по названию или аккаунту загрузчика">
+  <div id="trackList" class="track-list"><div class="empty">Пока пусто.</div></div>
+  <div class="manual-add">
+    <h3>Добавить вручную</h3>
+    <input id="manualTitle" placeholder="Название трека">
+    <input id="manualUploader" placeholder="Аккаунт загрузчика (необязательно)">
+    <input id="manualCredit" placeholder="Артист / исполнитель, если точно известен">
+    <input id="manualUrl" placeholder="Ссылка на SoundCloud (необязательно)">
+    <button id="addTrack">Добавить трек</button>
+  </div>
+</section>
+<section class="panel">
+  <div class="section-head"><div><span class="num">07</span><h2>Найденные треки</h2></div></div>
+  <p class="muted">Сохраняй сюда находки из поиска и отмечай, зашли они или нет.</p>
+  <div class="manual">
+    <input id="foundTitle" placeholder="Название трека">
+    <input id="foundArtist" placeholder="Артист / загрузчик">
+    <input id="foundUrl" placeholder="Ссылка на SoundCloud">
+    <button id="addFound">Сохранить</button>
+  </div>
+  <div id="foundList" class="track-list"><div class="empty">Пока нет сохранённых находок.</div></div>
+</section>
+</main>
+<footer>SOUND RADAR · PERSONAL FEED · V0.6.2</footer>
+<script src="./app.js?v=0.6.2"></script>
+</body>
+</html>
