@@ -517,47 +517,30 @@ async function refreshFeed(force=false){
  if(!force&&feed.length&&Date.now()-feedUpdated<FEED_TTL)return;
  feedLoading=true;renderRecommendations();
  const queries=getDiscoveryQueries();
- const pageOffset=(feedPage%5)*20;
- feedPage=(feedPage+1)%5;
- const tasks=queries.map(async query=>{
-  const data=await audiusSearchTracks(query.query,pageOffset);
-  return data.map(raw=>({raw,query}));
- });
- // Restore the 0.6.1 safety net, but keep trending in lower-priority buckets.
- tasks.push(audiusGet('/tracks/trending/underground?limit=80&offset='+pageOffset).then(data=>
-  data.map(raw=>({raw,query:{bucket:'adjacent',label:'Underground trending'}}))
- ));
- tasks.push(audiusGet('/tracks/trending?limit=60&time=week&offset='+pageOffset).then(data=>
-  data.map(raw=>({raw,query:{bucket:'try',label:'Свежие релизы недели'}}))
- ));
  try{
-  const results=await Promise.allSettled(tasks);
+  const results=await Promise.allSettled(queries.map(query=>searchSoundCloudTaste(query)));
   const items=results.filter(result=>result.status==='fulfilled').flatMap(result=>result.value||[]);
   if(!items.length){
    const failures=results.filter(result=>result.status==='rejected').length;
-   throw new Error(failures===tasks.length?'Музыкальный каталог сейчас недоступен.':'Каталог не вернул треки по этим направлениям.');
+   throw new Error(failures===queries.length?'Поиск SoundCloud сейчас недоступен.':'SoundCloud не вернул подходящих публичных треков. Попробуй обновить позже.');
   }
   const weights=profileFeedbackWeights();
   const profile=tasteProfile();
-  const oldSeen=new Set(feed.map(track=>track.id));
   const ownedTitles=new Set(tracks.map(track=>cleanText(track.title)).filter(Boolean));
-  const ownedUrls=new Set(tracks.map(track=>safeSoundCloudUrl(track.url)).filter(Boolean));
+  const ownedUrls=new Set(tracks.map(track=>soundCloudTrackUrl(track.url)).filter(Boolean));
   const dedup=new Map();
-  const stats={received:items.length,noId:0,noTitle:0,noLink:0,unsafe:0,owned:0,feedback:0};
+  const stats={received:items.length,owned:0,feedback:0};
   items.forEach(item=>{
-   const track=trackMeta(item.raw);
-   if(!track.id){stats.noId++;return}
-   if(!track.title){stats.noTitle++;return}
-   if(!track.url){stats.noLink++;return}
-   if(!isSafeMediaTrack(track)){stats.unsafe++;return}
+   const track=item.track;
+   if(!track?.id||!track.title||!soundCloudTrackUrl(track.url))return;
+   if(!isSafeMediaTrack(track))return;
    const titleKey=cleanText(track.title);
-   const canonicalUrl=safeAudiusUrl(track.url);
+   const canonicalUrl=soundCloudTrackUrl(track.url);
    if(ownedTitles.has(titleKey)||ownedUrls.has(canonicalUrl)||found.some(saved=>cleanText(saved.title)===titleKey)){stats.owned++;return}
    if(Object.values(feedback).some(value=>value.trackId===track.id&&['dislike','heard'].includes(value.value))){stats.feedback++;return}
-   track.score=scoreDynamicTrack(track,item.query,weights,profile);
+   track.score=scoreDynamicTrack(track,item.query,weights,profile)+(item.matchScore||0)*5;
    track.bucket=item.query.bucket||'core';
    track.reason=buildTrackReason(track,item.query);
-   if(oldSeen.has(track.id))track.score-=2.5;
    const previous=dedup.get(track.id);
    if(!previous||track.score>previous.score)dedup.set(track.id,track);
   });
@@ -566,23 +549,18 @@ async function refreshFeed(force=false){
   const diverse=[];
   for(const track of ranked){
    const key=cleanText(track.uploader||track.artist)||track.id;
-   const maximum=track.bucket==='core'?3:2;
-   if((perUploader[key]||0)>=maximum)continue;
+   if((perUploader[key]||0)>=2)continue;
    perUploader[key]=(perUploader[key]||0)+1;
    diverse.push(track);
   }
-  if(!diverse.length){
-   throw new Error('Каталог вернул '+stats.received+' треков, но после фильтрации не осталось новых. Уже в лайках/находках: '+stats.owned+', скрыто фильтром: '+stats.unsafe+', ранее оценено: '+stats.feedback+'.');
-  }
+  if(!diverse.length)throw new Error('Получено '+stats.received+' результатов, но после фильтрации не осталось новых треков. Уже знакомых: '+stats.owned+'.');
   feed=diverse.slice(0,80);
   feedUpdated=Date.now();
   visibleFeedCount=12;
   save();
-  $('feedStatus').textContent='Найдено '+feed.length+' новых кандидатов · '+new Date(feedUpdated).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'});
+  $('feedStatus').textContent='SoundCloud: найдено '+feed.length+' новых кандидатов · '+new Date(feedUpdated).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'});
  }catch(error){
-  $('feedStatus').textContent=feed.length
-   ?'Не удалось обновить каталог. Показываю предыдущую подборку: '+(error?.message||'ошибка сети')
-   :(error?.message||'Не удалось получить рекомендации. Проверь соединение и попробуй ещё раз.');
+  $('feedStatus').textContent=feed.length?'Не удалось обновить поиск. Старая подборка сохранена: '+(error?.message||'ошибка сети'):(error?.message||'Не удалось получить рекомендации.');
  }finally{
   feedLoading=false;
   renderRecommendations();
@@ -593,22 +571,23 @@ function renderRecommendations(){
  if(!count||!list)return;
  if(!tracks.length){count.textContent='НУЖЕН ИМПОРТ';list.innerHTML='<div class="empty">Сначала импортируй лайки SoundCloud.</div>';return}
  count.textContent=feed.length+' КАНДИДАТОВ';
- if(feedLoading)$('feedStatus').textContent='Ищу свежие треки в музыкальном каталоге…';
+ if(feedLoading)$('feedStatus').textContent='Ищу новые публичные треки непосредственно на SoundCloud…';
  else if(feedUpdated&&!$('feedStatus').textContent)$('feedStatus').textContent='Последнее обновление: '+new Date(feedUpdated).toLocaleString('ru-RU');
  const filtered=feed.filter(t=>!feedback[t.id]||!['like','okay','dislike','heard','later'].includes(feedback[t.id].value));
  const shown=filtered.slice(0,visibleFeedCount);
  list.innerHTML=shown.length?shown.map(t=>{
   const id=String(t.id);
   const category=t.bucket==='core'?'ПОХОЖЕ НА ТВОЁ':t.bucket==='adjacent'?'СМЕЖНОЕ ЗВУЧАНИЕ':'СТОИТ ПОПРОБОВАТЬ';
-  const image=String(t.artwork||'').startsWith('https://')?'<img loading="lazy" src="'+esc(t.artwork)+'" alt="">':'<div class="rec-placeholder">◉</div>';
-  const audiusPage=safeAudiusUrl(t.url)||'https://audius.co/';
-  const soundcloudSearch=soundCloudSearchUrl(t.title,t.artist);
+  const image='<div class="rec-placeholder">◉</div>';
+  const direct=soundCloudTrackUrl(t.url);
+  const match=scMatches[id];
   const tags=[t.genre,t.mood,...(t.tags||[])].filter(Boolean).slice(0,4).join(' · ');
-  const streamUrl=audiusStreamUrl(id,0);
-  const player='<div class="audius-player"><audio controls preload="none" playsinline data-audius-player="'+esc(id)+'" src="'+esc(streamUrl)+'"></audio><p class="audio-status" role="status">Встроенный плеер Audius · при ошибке попробуем резервный поток.</p></div>';
+  const player=match&&match.embedSrc
+   ?'<div class="audius-player"><iframe title="SoundCloud player: '+esc(t.title)+'" width="100%" height="166" scrolling="no" frameborder="no" allow="autoplay" src="'+esc(match.embedSrc)+'"></iframe></div>'
+   :'<div class="audius-player"><button data-sc-resolve="'+esc(id)+'" '+(scResolvingIds.has(id)?'disabled':'')+'>'+(scResolvingIds.has(id)?'Ищу плеер…':'Загрузить плеер SoundCloud')+'</button><p class="audio-status" role="status">'+esc(scErrors[id]||'Плеер загружается по прямой странице найденного трека.')+'</p></div>';
   const uploader=t.uploader||t.artist||'не указан';
-  return '<article class="dynamic-rec"><div class="dynamic-rec-art">'+image+'</div><div class="dynamic-rec-main"><div class="rec-tag">'+category+'</div><div class="rec-title">'+esc(t.title)+'</div><div class="rec-artist">Аккаунт загрузчика: '+esc(uploader)+'</div><div class="rec-meta">'+esc(tags||t.reason)+'</div><p class="rec-reason">'+esc(t.reason)+'</p><div class="rec-actions"><a class="rec-open" target="_blank" rel="noopener" href="'+esc(audiusPage)+'">Страница Audius ↗</a><a class="rec-browser" target="_blank" rel="noopener" href="'+esc(soundcloudSearch)+'">Найти в SoundCloud ↗</a></div>'+player+'<div class="rec-feedback"><button data-feed-vote="'+esc(id)+'" data-value="like">Зашло</button><button data-feed-vote="'+esc(id)+'" data-value="okay" class="rec-secondary">Норм</button><button data-feed-vote="'+esc(id)+'" data-value="dislike" class="rec-secondary">Не моё</button><button data-feed-vote="'+esc(id)+'" data-value="heard" class="rec-secondary">Уже слышал</button><button data-feed-vote="'+esc(id)+'" data-value="later" class="rec-secondary">На потом</button></div></div></article>';
- }).join(''):'<div class="empty">'+(feedLoading?'Подбираю свежие треки…':'Пока всё просмотрено. Обнови ленту, чтобы найти новые композиции.')+'</div>';
+  return '<article class="dynamic-rec"><div class="dynamic-rec-art">'+image+'</div><div class="dynamic-rec-main"><div class="rec-tag">'+category+'</div><div class="rec-title">'+esc(t.title)+'</div><div class="rec-artist">Аккаунт / автор страницы: '+esc(uploader)+'</div><div class="rec-meta">'+esc(tags||t.reason)+'</div><p class="rec-reason">'+esc(t.reason)+'</p><div class="rec-actions"><a class="rec-open" target="_blank" rel="noopener" href="'+esc(direct)+'">Открыть на SoundCloud ↗</a></div>'+player+'<div class="rec-feedback"><button data-feed-vote="'+esc(id)+'" data-value="like">Зашло</button><button data-feed-vote="'+esc(id)+'" data-value="okay" class="rec-secondary">Норм</button><button data-feed-vote="'+esc(id)+'" data-value="dislike" class="rec-secondary">Не моё</button><button data-feed-vote="'+esc(id)+'" data-value="heard" class="rec-secondary">Уже слышал</button><button data-feed-vote="'+esc(id)+'" data-value="later" class="rec-secondary">На потом</button></div></div></article>';
+ }).join(''):'<div class="empty">'+(feedLoading?'Ищу новые треки на SoundCloud…':'Пока новых кандидатов нет. Обнови ленту позже.')+'</div>';
  $('showMoreFeed').hidden=filtered.length<=visibleFeedCount;
 }
 function autoRefreshFeed(){
@@ -670,7 +649,7 @@ $('addFound').onclick=()=>{
 };
 document.addEventListener('click',e=>{
  const target=e.target.closest('[data-sc-resolve]')||e.target;
- if(target.dataset.scResolve){return}
+ if(target.dataset.scResolve){resolveRecommendationOnSoundCloud(target.dataset.scResolve);return}
  if(target.dataset.feedVote){
   const item=feed.find(t=>t.id===target.dataset.feedVote);
   const value=target.dataset.value;
@@ -690,4 +669,4 @@ document.addEventListener('click',e=>{
  if(target.dataset.foundRemove!==undefined){found.splice(Number(target.dataset.foundRemove),1);save();renderFound();renderProfile()}
 });
 save();render();autoRefreshFeed();
-if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js?v=0.9.7').catch(()=>{}));
+if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js?v=0.9.8').catch(()=>{}));
