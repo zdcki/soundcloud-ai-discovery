@@ -24,9 +24,9 @@ jobs:
           node <<'NODE'
           const bases = ['https://discoveryprovider.audius.co/v1', 'https://api.audius.co/v1'];
           const paths = [
-            '/tracks/trending?limit=5&time=week&app_name=sound_radar',
-            '/tracks/trending/underground?limit=5&app_name=sound_radar',
-            '/tracks/search?query=alternative%20hip%20hop&limit=5&app_name=sound_radar'
+            '/tracks/trending?limit=5&time=week',
+            '/tracks/trending/underground?limit=5',
+            '/tracks/search?query=alternative%20hip%20hop&limit=5'
           ];
           let usable = 0;
           for (const base of bases) {
