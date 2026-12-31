@@ -150,7 +150,7 @@ function soundCloudSearchUrl(title,artist){
  return 'https://soundcloud.com/search?q='+encodeURIComponent(query.trim());
 }
 function soundCloudBrowserSearchUrl(title,artist){
- const query='site:soundcloud.com "'+String(title||'').trim()+'"';
+ const query='site:soundcloud.com '+String(title||'').trim();
  return 'https://www.google.com/search?q='+encodeURIComponent(query);
 }
 function soundCloudTrackUrl(value){
@@ -175,8 +175,10 @@ function scoreSoundCloudResult(title,resultText){
  const matches=target.filter(token=>haystack.includes(token)).length;
  const ratio=matches/target.length;
  const full=haystack.includes(cleanText(title));
- if(target.length===1)return full?1:0;
- return full?1:ratio;
+ if(full)return 1;
+ // Search snippets rarely repeat every discovery term. One meaningful overlap is enough to keep a candidate;
+ // the taste-ranking stage decides whether it belongs near the top.
+ return matches>0?Math.max(ratio,0.22):0;
 }
 async function readSearchEnginePage(engine,title){
  const query='site:soundcloud.com "'+String(title||'').trim()+'"';
@@ -221,7 +223,7 @@ function extractSoundCloudCandidates(query,body,queryInfo){
   if(!url)return;
   const text=String(label||'')+' '+String(context||'');
   const score=scoreSoundCloudResult(query,text);
-  if(score<0.58)return;
+  if(score<0.2)return;
   const parsed=parseSoundCloudResultLabel(label,url);
   if(!parsed.title)return;
   const id=stableTrackId(url);
