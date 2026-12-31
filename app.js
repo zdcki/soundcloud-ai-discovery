@@ -1,6 +1,6 @@
 const $=id=>document.getElementById(id);
 const TRACK_KEY='radar-tracks',FOUND_KEY='radar-found',VOTE_KEY='radar-query-votes',MODE_KEY='radar-mode';
-const FEED_KEY='radar-soundcloud-feed-v7',FEED_TIME_KEY='radar-soundcloud-feed-time-v7',FEEDBACK_KEY='radar-dynamic-feedback-v1',FEED_PAGE_KEY='radar-soundcloud-feed-page-v7',SC_MATCH_KEY='radar-soundcloud-matches-v4';
+const FEED_KEY='radar-soundcloud-feed-v8',FEED_TIME_KEY='radar-soundcloud-feed-time-v8',FEEDBACK_KEY='radar-dynamic-feedback-v1',FEED_PAGE_KEY='radar-soundcloud-feed-page-v8',SC_MATCH_KEY='radar-soundcloud-matches-v4';
 const esc=value=>String(value??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
 function readStore(key,fallback){try{const v=JSON.parse(localStorage.getItem(key)||'null');return v??fallback}catch{return fallback}}
 function listify(value){
