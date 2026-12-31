@@ -43,13 +43,17 @@ jobs:
                 let payload;
                 try { payload = JSON.parse(raw); } catch { payload = null; }
                 const data = payload?.data;
-                const count = Array.isArray(data) ? data.length :
-                  Array.isArray(data?.tracks) ? data.tracks.length :
-                  Array.isArray(payload?.tracks) ? payload.tracks.length : 0;
+                const tracks = Array.isArray(data) ? data :
+                  Array.isArray(data?.tracks) ? data.tracks :
+                  Array.isArray(payload?.tracks) ? payload.tracks : [];
+                const count = tracks.length;
+                const sample = tracks[0] || {};
+                const hasTrackFields = Boolean((sample.id || sample.track_id) && sample.title &&
+                  (sample.permalink || sample.permalink_url || sample.url));
                 const cors = response.headers.get('access-control-allow-origin') || '(missing)';
                 const browserAllowed = cors === '*' || cors.includes('https://zdcki.github.io');
-                const ok = response.ok && count > 0 && browserAllowed;
-                console.log(JSON.stringify({ url, status: response.status, count, cors, ok }));
+                const ok = response.ok && count > 0 && hasTrackFields && browserAllowed;
+                console.log(JSON.stringify({ url, status: response.status, count, hasTrackFields, cors, ok }));
                 if (ok) usable++;
               } catch (error) {
                 console.log(JSON.stringify({ url, error: error.name + ': ' + error.message, ok: false }));
