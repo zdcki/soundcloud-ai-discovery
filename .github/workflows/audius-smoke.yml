@@ -1,0 +1,66 @@
+name: Audius API smoke test
+on:
+  push:
+    branches:
+      - rebuild/v0.6.1-baseline
+    paths:
+      - 'app.js'
+      - '.github/workflows/audius-smoke.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check JavaScript syntax
+        run: node --check app.js
+      - name: Check live Audius endpoints and browser CORS
+        run: |
+          node <<'NODE'
+          const bases = ['https://discoveryprovider.audius.co/v1', 'https://api.audius.co/v1'];
+          const paths = [
+            '/tracks/trending?limit=5&time=week&app_name=sound_radar',
+            '/tracks/trending/underground?limit=5&app_name=sound_radar',
+            '/tracks/search?query=alternative%20hip%20hop&limit=5&app_name=sound_radar'
+          ];
+          let usable = 0;
+          for (const base of bases) {
+            for (const path of paths) {
+              const url = base + path;
+              const controller = new AbortController();
+              const timer = setTimeout(() => controller.abort(), 15000);
+              try {
+                const response = await fetch(url, {
+                  signal: controller.signal,
+                  headers: { Accept: 'application/json', Origin: 'https://zdcki.github.io' }
+                });
+                const raw = await response.text();
+                let payload;
+                try { payload = JSON.parse(raw); } catch { payload = null; }
+                const data = payload?.data;
+                const count = Array.isArray(data) ? data.length :
+                  Array.isArray(data?.tracks) ? data.tracks.length :
+                  Array.isArray(payload?.tracks) ? payload.tracks.length : 0;
+                const cors = response.headers.get('access-control-allow-origin') || '(missing)';
+                const browserAllowed = cors === '*' || cors.includes('https://zdcki.github.io');
+                const ok = response.ok && count > 0 && browserAllowed;
+                console.log(JSON.stringify({ url, status: response.status, count, cors, ok }));
+                if (ok) usable++;
+              } catch (error) {
+                console.log(JSON.stringify({ url, error: error.name + ': ' + error.message, ok: false }));
+              } finally {
+                clearTimeout(timer);
+              }
+            }
+          }
+          if (!usable) {
+            console.error('No endpoint returned tracks with browser-compatible CORS.');
+            process.exit(1);
+          }
+          console.log('Usable endpoint checks: ' + usable);
+          NODE
